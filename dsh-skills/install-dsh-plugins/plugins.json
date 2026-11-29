@@ -22,11 +22,7 @@
       "note": "registry 上的同名包落后于仓库：clone 后装 link:，仓库自带 lib/ 不需要构建"
     },
     { "name": "dsh-model-master", "spec": "latest" },
-    {
-      "name": "dsh-better-sidebar",
-      "spec": "latest",
-      "note": "版本必须跟宿主线走：装错会被宿主拒绝，需精确版本时手装（脚本会按 latest 装）"
-    },
+    { "name": "dsh-scnet-connect", "spec": "latest" },
     {
       "name": "dsh-session-manager",
       "spec": "latest",
