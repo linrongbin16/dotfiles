@@ -15,18 +15,14 @@
       "spec": "latest",
       "note": "registry 包；装/升级若收尾报 ERR_PNPM_IGNORED_BUILDS，按上游 INSTALL.md 在 profile 的 pnpm-workspace.yaml 加 allowBuilds（@google/genai、protobufjs 置 false）"
     },
-    { "name": "billion-context", "spec": "latest" },
     { "name": "@liustack/modlens", "spec": "latest" },
     {
       "name": "dsh-free-search",
       "spec": "link:${PROFILE_DIR}/plugins/dsh-free-search",
       "note": "registry 上的同名包落后于仓库：clone 后装 link:，仓库自带 lib/ 不需要构建"
     },
-    {
-      "name": "dsh-better-sidebar",
-      "spec": "latest",
-      "note": "版本必须跟宿主线走：装错会被宿主拒绝，需精确版本时手装（脚本会按 latest 装）"
-    },
+    { "name": "dsh-model-master", "spec": "latest" },
+    { "name": "dsh-scnet-connect", "spec": "latest" },
     {
       "name": "dsh-session-manager",
       "spec": "latest",
