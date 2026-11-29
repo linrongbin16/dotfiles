@@ -87,7 +87,6 @@ profile 的 `node_modules`、`pnpm-lock.yaml` 属于同一套安装状态，`lin
 | `dsh-session-manager` | registry 包，`engines.node` 门槛较高 |
 | `dsh-connect-*` 系列 | registry 包，依赖本机桌面客户端的凭据（见第八节） |
 | `dsh-bash-native` | registry 包，只装在 Windows（清单里 `os: ["windows"]`，其它平台自动跳过） |
-| `billion-context` | registry 包；它占着上下文压缩槽，在用它压缩的会话里更新要重启 |
 
 ## 四、运行脚本
 
