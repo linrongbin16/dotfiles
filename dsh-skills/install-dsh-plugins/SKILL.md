@@ -89,6 +89,35 @@ profile 的 `node_modules`、`pnpm-lock.yaml` 属于同一套安装状态，`lin
 | `dsh-better-sidebar` | registry 包，但 `engines.dsh` 与宿主线硬耦合（stable / alpha 各有一个 `latest`，0.x caret 跨不了 minor）→ 换宿主线时按上游 README 的版本对照表钉精确版本；聚合 UI 包，清单里排在使用它的插件之前，装完必须硬刷新浏览器 |
 | `billion-context` | registry 包，但装完必须写它的独立配置文件（`~/.config/billion-context/billion-context.json`）；与 `dsh-codearts` 共存时的写法和验证见第九节「已知坑」的 billion-context 条目，否则 SDK-HMAC-SHA256 链路被本地拒绝 |
 
+### 只适合 `web` / `desktop` profile 的插件
+
+下面这几个是**浏览器客户端插件**：它们的 `package.json` 里 `dsh.client.platform` 都是
+`"web"`，产物是塞进 web 前端的 client bundle（侧边栏卡片、面板、路由、React 组件）。
+它们**只该装进 `web` / `desktop` profile，不要装进 `dsh-tui` profile**——TUI 是终端
+渲染器，不加载 web client bundle，装上去不会出任何界面，只是白多一份服务端模块和
+一份 loader 条目；一旦这些包的 patch 行依赖 web 侧的路由（`/sidebar/api/*` 之类），
+TUI 里还多一层无效挂载要排查。
+
+| 插件 | 形态 | 为什么不能进 `dsh-tui` |
+| --- | --- | --- |
+| `dsh-better-sidebar` | `dsh.client.platform: "web"`，inject `dsh-client-ui-*` / `dsh-host-webserver` | 自绘右栏 + 底部工作台，全是 web 组件 |
+| `dsh-context` | `dsh.client.platform: "web"`，inject `dsh-client-ui-primitives` | Context 页是 web 页面，TUI 没有对应视图 |
+| `dsh-session-manager` | `dsh.client.platform: "web"`，inject `dsh-client-ui-slots` | 会话管理面板走 UI slot |
+| `dsh-model-master` | `dsh.client.platform: "web"`，独立 `client.js` | 模型配置面板是 web 前端 |
+| `dsh-purge-community` | `dsh.client.platform: "web"`，inject `dsh-client-runtime` / `dsh-client-ui-settings` | 社区页 / 设置页都在 web 前端 |
+
+判断方法（不要背表，装之前现查一条就够）：
+
+```bash
+cd "${DSH_HOME:-$HOME/.dsh}/profiles/<profile>/node_modules/<pkg>"
+node -p "require('./package.json').dsh?.client?.platform"   # "web" = 只适合 web/desktop
+```
+
+推论：清单（`plugins.json`）只描述「web / desktop 这台机器该有什么」，脚本也没有按
+profile 名过滤条目的开关——**往 `dsh-tui` profile 同步时要显式剔除这五个**，别直接
+`--profile tui --apply` 整份清单照装。`headless` profile 同样不加载 web client
+bundle，装了只是死重量，按同一原则处理。
+
 ## 四、运行脚本
 
 ```bash
@@ -273,6 +302,11 @@ WINHOME="$(wslpath "$(cmd.exe /c echo %USERPROFILE% 2>/dev/null | tr -d '\r')")"
 - 只改 `pnpm-workspace.yaml` 里 `minimumReleaseAgeExclude` 块，保留注释和无关条目。
 - 更新正在被使用的 profile 不影响已加载的进程，**重启后才生效**；依赖上下文压缩的
   会话里更新对应插件要预期重启。
+- 第三节「只适合 `web` / `desktop` profile 的插件」列出的五个包（`dsh-better-sidebar`、
+  `dsh-context`、`dsh-session-manager`、`dsh-model-master`、`dsh-purge-community`）
+  **不要装进 `dsh-tui` profile**：它们的 `dsh.client.platform` 是 `"web"`，TUI 不加载
+  web client bundle，装上去只有服务端死重量和无效 loader 条目。同步清单到 tui profile 前
+  先剔除它们。
 - 以下属于 profile 基础设施，不按插件处理：`@deepseek-ai/dsh-base`、
   `@deepseek-ai/dsh-web-app`、`@deepseek-harness-tui/dsh-tui`、`dsh-working-activity`
   （TUI patch 会自动插入它，单独添加可能重复 bundle 行）。
