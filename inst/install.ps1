@@ -91,9 +91,6 @@ function InstallScoop([string]$app)
 # Install a scoop package and pin it with `scoop hold`, so `scoop update` leaves it alone.
 function InstallScoopHeld([string]$app)
 {
-  # No "skip when a command of that name is on PATH" shortcut here on purpose: owning the version
-  # is what is being asked for, so a `python` left behind by some other installer must not turn
-  # this into a no-op.
   InstallScoop $app
 
   $name = $app.Split('/')[-1]
@@ -146,14 +143,19 @@ function RunCommand([string]$command)
   InvokeChecked -command $command -action "run command: '$command'"
 }
 
-# Add `$dir` to the PATH of the current process, when it is not there yet. `-prepend` for a
-# directory that has to win over a copy further down PATH.
-function AddProcessPathEntry([string]$dir, [switch]$prepend)
+# Put `$dir` in front of the PATH of the current process: a directory this script just filled has to
+# win over a copy a parent process already had further down.
+function AddProcessPathEntry([string]$dir)
 {
-  if (($env:Path -split ";") -notcontains $dir)
+  $entries = @($env:Path -split ";")
+  if ($entries[0] -eq $dir)
   {
-    $env:Path = if ($prepend) { "$dir;$env:Path" } else { "$env:Path;$dir" }
+    return
   }
+
+  # Every other entry survives the reorder, including an empty one: to Windows that means "the
+  # current directory", so dropping it would silently change where a lookup can land.
+  $env:Path = (@($dir) + @($entries | Where-Object { $_ -ne $dir })) -join ";"
 }
 
 # Add `$dir` to the persisted PATH of the current user, when it is not there yet.
@@ -198,14 +200,15 @@ function InstallMo()
     return
   }
 
-  # One request for the tag *and* the asset list. It used to be "follow the /releases/latest
-  # redirect for the tag, then guess the file name and see whether the download fails".
-  $release = & curl.exe -fsSL "https://api.github.com/repos/k1LoW/mo/releases/latest" | ConvertFrom-Json
-  if ($LASTEXITCODE -ne 0 -or -not $release)
+  # The tag the `releases/latest` redirect lands on: one request, and no GitHub API quota. The API
+  # allows 60 requests an hour per IP unauthenticated, and a CI runner shares its IP, so an API call
+  # here would abort a fresh install with a misleading "failed to resolve the latest release".
+  $latest = & curl.exe -fsSL -o NUL -w "%{url_effective}" "https://github.com/k1LoW/mo/releases/latest" 2>$null
+  $tag = "$latest".Trim().Split("/")[-1]
+  if ($LASTEXITCODE -ne 0 -or -not $tag)
   {
     throw "failed to resolve the latest release of mo"
   }
-  $tag = $release.tag_name
 
   # Upstream publishes a Windows build for x86-64 only, so an ARM64 Windows has to run that build
   # under emulation. Asking for a native build first means a future upstream release is picked up
@@ -214,25 +217,6 @@ function InstallMo()
   if ($isArm)
   {
     $architectures = @('arm64', 'amd64')
-  }
-  $asset = $null
-  foreach ($arch in $architectures)
-  {
-    $asset = $release.assets |
-      Where-Object { $_.name -eq "mo_$tag`_windows_$arch.tar.gz" } |
-      Select-Object -First 1
-    if ($asset)
-    {
-      if ($isArm -and $arch -eq 'amd64')
-      {
-        Info "upstream publishes no Windows/arm64 build of mo, using the x86-64 build (windows runs it under emulation)"
-      }
-      break
-    }
-  }
-  if (-not $asset)
-  {
-    throw "release $tag of mo has no asset for windows ($($architectures -join ', '))"
   }
 
   # Download and unpack in a private temporary directory. The archive used to be saved into the
@@ -248,19 +232,39 @@ function InstallMo()
     $extractDir = Join-Path $workDir "extract"
     New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
 
-    InvokeChecked -command "curl.exe -fsSL -o '$archive' '$($asset.browser_download_url)'" `
-      -action "download '$($asset.browser_download_url)'"
+    # The URL is built from the tag alone and curl's exit code is what decides, so a name the release
+    # does not carry just moves on to the next architecture.
+    $url = ''
+    foreach ($arch in $architectures)
+    {
+      $candidate = "https://github.com/k1LoW/mo/releases/download/$tag/mo_${tag}_windows_${arch}.tar.gz"
+      & curl.exe -fsSL -o $archive $candidate
+      if ($LASTEXITCODE -eq 0)
+      {
+        $url = $candidate
+        break
+      }
+    }
+    if (-not $url)
+    {
+      throw "failed to download mo '$tag' for windows ($($architectures -join ', '))"
+    }
+    if ($isArm -and $url -notlike "*windows_arm64*")
+    {
+      Info "upstream publishes no Windows/arm64 build of mo, using the x86-64 build (windows runs it under emulation)"
+    }
+
     InvokeChecked -command "tar -xzf '$archive' -C '$extractDir' mo.exe" -action "extract 'mo.exe'"
 
     # Copy only the binary into ~/.local\bin: the archive also holds the license and the readme.
     $exe = Join-Path $extractDir "mo.exe"
     if (-not (Test-Path -Path $exe))
     {
-      throw "the archive $($asset.browser_download_url) does not contain mo.exe"
+      throw "the archive '$url' does not contain mo.exe"
     }
     New-Item -ItemType Directory -Force -Path $localBin | Out-Null
     Copy-Item -Path $exe -Destination (Join-Path $localBin "mo.exe") -Force
-    Info "installed mo $tag into $localBin"
+    Info "installed mo '$tag' into '$localBin'"
   } finally
   {
     # A leftover must not fail an otherwise finished installation.
@@ -372,8 +376,8 @@ function Deps()
 
   AddScoopBucket -name "extras"
 
-  # shell environment. `mingw`, `coreutils` and `niubash` provide no command to probe, hence
-  # `RunCommand` -- scoop's install is idempotent, so it still skips them on a re-run.
+  # shell environment. `mingw`, `coreutils`, `vcredist2022` and `niubash` provide no command to
+  # probe, hence `RunCommand` -- scoop's install is idempotent, so it still skips them on a re-run.
   RunCommand -command "scoop install mingw"
   RunCommand -command "scoop install coreutils"
   RunCommand -command "scoop install extras/vcredist2022"
@@ -488,7 +492,7 @@ function InstallRustup()
   # be "not recognized" for the `cargo install` calls below on a fresh machine. Done first: the
   # probes should look at the directory the install puts its proxies in.
   $cargoBin = Join-Path $HOME ".cargo\bin"
-  AddProcessPathEntry -dir $cargoBin -prepend
+  AddProcessPathEntry -dir $cargoBin
 
   if (TestCommand "rustup")
   {
@@ -562,7 +566,7 @@ function InstallNeovim()
   # instead of blocking on an interactive "add bob-managed Neovim binary to your $PATH?" prompt.
   # Answering that prompt rewrites the whole user Path in lowercase; skipping it never writes the
   # registry at all. `dotfiles.ps1` prepends the same directory in every shell it starts.
-  AddProcessPathEntry -dir (Join-Path $env:LOCALAPPDATA "bob\nvim-bin") -prepend
+  AddProcessPathEntry -dir (Join-Path $env:LOCALAPPDATA "bob\nvim-bin")
 
   RunCommand -command "bob use stable"
 }

@@ -17,23 +17,26 @@ function Info([string]$content)
   Write-Host "[dotfiles] - $content"
 }
 
-# Whether `$exe` is a usable `pwsh.exe`, i.e. one that runs and exits 0.
+# Whether `$exe` is a usable `pwsh.exe`, i.e. one that answers with a PowerShell version number.
 #
 # `Get-Command` alone is not enough: a winget / Microsoft Store install registers an *app execution
 # alias* in `%LOCALAPPDATA%\Microsoft\WindowsApps`, a reparse point that `Get-Command` reports even
 # when the package behind it is gone, in which case running it opens the Store instead of a shell.
+# Requiring a bare number back (rather than an exit code) is what tells a PowerShell from a binary
+# that merely accepted the flags: `cmd.exe` exits 0 on them, and a path that does not exist leaves
+# `$LASTEXITCODE` at whatever the previous command set.
 function TestPwsh([string]$exe)
 {
   $previous = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
   try
   {
-    & $exe -NoLogo -NoProfile -Command 'exit 0' 2>&1 | Out-Null
+    $version = & $exe -NoLogo -NoProfile -Command '$PSVersionTable.PSVersion.Major' 2>&1
   } finally
   {
     $ErrorActionPreference = $previous
   }
-  return $LASTEXITCODE -eq 0
+  return $LASTEXITCODE -eq 0 -and "$version" -match '^\d+$'
 }
 
 # The `pwsh.exe` to run `inst/install.ps1` with, or `$null` when there is none.
@@ -104,6 +107,7 @@ function InstallPwsh()
 #
 # `-NoProfile`: the profile of a fresh machine is not configured yet (this very script writes it),
 # and one left over from an earlier installation would source `dotfiles.ps1` into the installer.
+# Extra arguments are passed through, so `install.ps1 -Foo` reaches the real script.
 function InvokeInstaller([string]$pwsh)
 {
   $installer = Join-Path $PSScriptRoot "inst\install.ps1"
