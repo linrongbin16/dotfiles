@@ -10,6 +10,11 @@
       "note": "不在 npm 上、只发 Release 的 tgz：下载后放进 profile 的 plugins/ 再装。声明 os:win32，非 win32 下按 SKILL.md 第八节喂 configRoot"
     },
     { "name": "dsh-better-sidebar", "spec": "latest" },
+    {
+      "name": "dsh-context",
+      "spec": "latest",
+      "note": "registry 包；只适合 web / desktop profile（面板型插件，见 SKILL.md 第二节 2.3）。better-sidebar 的 Tasks / 后台任务 / 会话头部三处 Context 跳转依赖它，两个一起装才有入口"
+    },
     { "name": "dsh-bash-native", "spec": "latest", "os": ["windows"] },
     {
       "name": "dsh-codearts",
