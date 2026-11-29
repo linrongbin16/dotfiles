@@ -86,6 +86,7 @@ profile 的 `node_modules`、`pnpm-lock.yaml` 属于同一套安装状态，`lin
 | `dsh-session-manager` | registry 包，`engines.node` 门槛较高 |
 | `dsh-connect-*` 系列 | registry 包，依赖本机桌面客户端的凭据（见第八节） |
 | `dsh-bash-native` | registry 包，只装在 Windows（清单里 `os: ["windows"]`，其它平台自动跳过） |
+| `billion-context` | registry 包，但装完必须写它的独立配置文件（`~/.config/billion-context/billion-context.json`）；与 `dsh-codearts` 共存时的写法和验证见第九节「已知坑」的 billion-context 条目，否则 SDK-HMAC-SHA256 链路被本地拒绝 |
 
 ## 四、运行脚本
 
@@ -261,6 +262,8 @@ WINHOME="$(wslpath "$(cmd.exe /c echo %USERPROFILE% 2>/dev/null | tr -d '\r')")"
 | Windows 客户端已登录，插件卡片却一直「未登录」 | 非 win32 时插件不去猜 C: 盘路径：查它读的 configRoot 覆盖项（通常是环境变量），指到 /mnt/c/... 的实时目录后重启宿主 |
 | 改完/装完界面没变 | 客户端 bundle 不自动重载：硬刷新浏览器；新增服务端 JS 模块还要重启宿主 |
 | 安装时整批中止在某一个包 | 临时从清单里摘掉它，其余照装，单独处理这个 |
+| `dsh-codearts` 的模型一请求就 400「本地代理 billion-context 拦下了这条签名请求…」 | billion-context 靠重写请求体做压缩，而 `SDK-HMAC-SHA256` 签名覆盖 body，拿不到重签凭据就本地拒绝（日志 `signed model request observed` 紧跟 `← upstream 400`）。写配置文件（`$BILI_CONFIG_FILE` 优先，默认 `~/.config/billion-context/billion-context.json`，不是 profile 的 `cordis.patch.yml`）为 `{"providers":{},"resign":{"sdk-hmac-sha256":{"passthrough":true}}}`；每次请求重读、保存即生效，拿不准就重启宿主。验证 `curl -s http://127.0.0.1:<bili 端口>/__bili/resign` 要 `passthrough: true` 且 `passthroughApplies: true`——只有内置 scheme `sdk-hmac-sha256` 生效，其它 scheme 的 passthrough 是 INERT |
+| 直通后这条链路不做上下文压缩 | 要压缩就走重签：`~/.dsh/bin/codearts-resign-sync.sh --enable` 把 `~/.dsh/.codearts-accounts.json` 的 `accessKeyId`/`secretAccessKey`/`token` 转成 `{access_key_id, secret_access_key, security_token}` 写进 `~/.dsh/.credentials.yaml` 的 `refs:` 并钉 `credentialRef`（ref 须是环境变量名形式、文件权限 600）。`token` 是约 1 小时的短时 STS，必须挂 cron 每 2 分钟同步，否则重签带过期 token 撞上游 401；一旦解析到 cred，passthrough 不再参与判定，两条路按需二选一。别指望 `$DSH_HOME/jet-hub/state.json`：那是另一套 codearts 插件的凭据源，dsh-codearts 不写它 |
 
 ## 十、约束
 

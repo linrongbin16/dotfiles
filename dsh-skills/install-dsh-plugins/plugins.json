@@ -17,6 +17,11 @@
     },
     { "name": "@liustack/modlens", "spec": "latest" },
     {
+      "name": "billion-context",
+      "spec": "latest",
+      "note": "装完要写 ~/.config/billion-context/billion-context.json 的 resign.sdk-hmac-sha256 配置（见 SKILL.md 第九节「已知坑」的 billion-context 条目），否则与 dsh-codearts 共存的 SDK-HMAC-SHA256 链路会被本地拒绝（模型 400）"
+    },
+    {
       "name": "dsh-free-search",
       "spec": "link:${PROFILE_DIR}/plugins/dsh-free-search",
       "note": "registry 上的同名包落后于仓库：clone 后装 link:，仓库自带 lib/ 不需要构建"
