@@ -9,6 +9,7 @@
       "spec": "file:${PROFILE_DIR}/plugins/dsh-connect-loomy-0.1.2.tgz",
       "note": "不在 npm 上、只发 Release 的 tgz：下载后放进 profile 的 plugins/ 再装。声明 os:win32，非 win32 下按 SKILL.md 第八节喂 configRoot"
     },
+    { "name": "dsh-better-sidebar", "spec": "latest" },
     { "name": "dsh-bash-native", "spec": "latest", "os": ["windows"] },
     {
       "name": "dsh-codearts",

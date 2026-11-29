@@ -86,6 +86,7 @@ profile 的 `node_modules`、`pnpm-lock.yaml` 属于同一套安装状态，`lin
 | `dsh-session-manager` | registry 包，`engines.node` 门槛较高 |
 | `dsh-connect-*` 系列 | registry 包，依赖本机桌面客户端的凭据（见第八节） |
 | `dsh-bash-native` | registry 包，只装在 Windows（清单里 `os: ["windows"]`，其它平台自动跳过） |
+| `dsh-better-sidebar` | registry 包，但 `engines.dsh` 与宿主线硬耦合（stable / alpha 各有一个 `latest`，0.x caret 跨不了 minor）→ 换宿主线时按上游 README 的版本对照表钉精确版本；聚合 UI 包，清单里排在使用它的插件之前，装完必须硬刷新浏览器 |
 | `billion-context` | registry 包，但装完必须写它的独立配置文件（`~/.config/billion-context/billion-context.json`）；与 `dsh-codearts` 共存时的写法和验证见第九节「已知坑」的 billion-context 条目，否则 SDK-HMAC-SHA256 链路被本地拒绝 |
 
 ## 四、运行脚本
