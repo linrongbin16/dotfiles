@@ -204,22 +204,15 @@ skills() {
       target="$target_dir/$name"
       mkdir -p "$target_dir"
 
-      # A link from a previous run already points at this checkout, so there is
-      # nothing to redo.
-      if [ -L "$target" ] && [ "$(readlink "$target")" = "$skill" ]; then
-        skip_info "$agent/$name"
-        continue
-      fi
-
-      # Replace whatever is in the way (an older link, or a real directory from
-      # a manual install) so the repository stays the source of truth. `rm -rf`
-      # on a link removes the link itself, not the directory it points at.
+      # Clear whatever is already there (an older copy, or a link from an older
+      # install) so the checkout is what lands. `rm -rf` on a link removes the
+      # link itself, not the directory it points at.
       if [ -e "$target" ] || [ -L "$target" ]; then
         rm -rf "$target"
       fi
 
-      ln -s "$skill" "$target"
-      info "link '$skill' to '$target' - done"
+      cp -rf "$skill" "$target"
+      info "copy '$skill' to '$target' - done"
     done 3<<<"$agents"
   done 4<<EOF
 $(find "$source_dir" -mindepth 1 -maxdepth 1 -type d)
