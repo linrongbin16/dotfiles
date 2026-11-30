@@ -287,7 +287,7 @@ WINHOME="$(wslpath "$(cmd.exe /c echo %USERPROFILE% 2>/dev/null | tr -d '\r')")"
 
 ## 二、插件清单
 
-清单里 16 个插件按**三个维度**划分。维度之间正交，一个插件可以同时命中多个；每命中一个
+清单里 15 个插件按**三个维度**划分。维度之间正交，一个插件可以同时命中多个；每命中一个
 维度，就多一条必须先满足的规则。
 
 ### 2.1 三个维度
@@ -298,8 +298,8 @@ WINHOME="$(wslpath "$(cmd.exe /c echo %USERPROFILE% 2>/dev/null | tr -d '\r')")"
 | 二、profile 适配 | 产出只有 web 前端面板 | 5 个（2.3） | 只装 `web` / `desktop`，**不装 `dsh-tui`** |
 | 三、OS 适配 | 只能在某个操作系统上跑 | 1 个（2.4） | 其它系统**不装** |
 
-三个维度都没命中的有 3 个：`@liustack/modlens`、`billion-context`、`dsh-free-search`
-（普通 registry / `link:` 包，装法见 3.9 / 3.10 / 3.12）。
+三个维度都没命中的有 2 个：`@liustack/modlens`、`dsh-free-search`
+（普通 registry / `link:` 包，装法见 3.9 / 3.11）。
 
 ### 2.2 维度一：免费积分插件（凭据型）
 
@@ -315,7 +315,7 @@ WINHOME="$(wslpath "$(cmd.exe /c echo %USERPROFILE% 2>/dev/null | tr -d '\r')")"
 | `dsh-connect-minimaxcode` | MiniMax Code | `llm-minimaxcode` | 3.4 |
 | `dsh-connect-loomy` | Loomy | `dsh-connect-loomy` | 3.5 |
 | `dsh-codearts` | CodeArts | `llm-codearts` | 3.8 |
-| `dsh-scnet-connect` | SCNet | `scnet-connect` | 3.14 |
+| `dsh-scnet-connect` | SCNet | `scnet-connect` | 3.13 |
 
 **WSL 是这一维度的主要坑**：dsh 和当前 profile 装在 WSL 的 Linux 里，agent 客户端却装在
 Windows 里——两边 `$HOME` 不是一回事，插件默认去 Linux 的 `$HOME` 找凭据，找不到就只
@@ -324,11 +324,8 @@ Windows 里——两边 `$HOME` 不是一回事，插件默认去 Linux 的 `$HO
 把 export 放进**真正启动 dsh 的那个环境**（守护进程的 unit 文件、前台启动的 wrapper 或
 登录 shell），不是跑安装脚本的 shell。
 
-两条跨插件前提：
-- 凭据只能读实时路径，**不要复制到 Linux `$HOME`**（会过期；部分加密字段还要 Windows 侧
-  可执行文件才能解）。
-- `dsh-codearts` 与 `billion-context` 共存时还有一条签名链路要配（现象见 3.8，配置见
-  3.10），与凭据无关，但同样会让模型 400。
+跨插件前提：凭据只能读实时路径，**不要复制到 Linux `$HOME`**（会过期；部分加密字段还要
+Windows 侧可执行文件才能解）。
 
 ### 2.3 维度二：profile 适配（只装 `web` / `desktop`）
 
@@ -392,7 +389,6 @@ web client bundle，按同一原则处理。
 | `dsh-bash-native` | — | — | 仅 Windows | registry `latest`（其它平台 skip） |
 | `dsh-codearts` | ✓ CodeArts | — | — | registry `latest` |
 | `@liustack/modlens` | — | — | — | registry `latest` |
-| `billion-context` | — | — | — | registry `latest` |
 | `dsh-free-search` | — | — | — | `link:` 本地 clone |
 | `dsh-model-master` | — | 仅 web / desktop | — | registry `latest` |
 | `dsh-scnet-connect` | ✓ SCNet | — | — | registry `latest` |
@@ -415,10 +411,10 @@ web client bundle，按同一原则处理。
 每个子章节按「形态 → 安装 → 注意 → 验证」写。通用命令（验证、重启）见第一节，通用坑
 见 1.10。按第二节的维度索引：
 
-- **维度一（免费积分）**：3.1–3.5、3.8、3.14——凭据背景见 1.9，WSL 下每个都有额外配置。
-- **维度二（只装 web / desktop）**：3.7、3.11、3.13、3.15、3.16。
+- **维度一（免费积分）**：3.1–3.5、3.8、3.13——凭据背景见 1.9，WSL 下每个都有额外配置。
+- **维度二（只装 web / desktop）**：3.7、3.10、3.12、3.14、3.15。
 - **维度三（只装 Windows）**：3.6。
-- 三个维度都没命中：3.9、3.10、3.12。
+- 三个维度都没命中：3.9、3.11。
 
 ### 3.1 `@dmh2002/dsh-connect-qoder`
 
@@ -519,9 +515,6 @@ dsh plugin --profile <profile> add "$PROFILE_DIR/plugins/dsh-connect-loomy-<vers
   - 收尾报 `ERR_PNPM_IGNORED_BUILDS` 时，按上游 `INSTALL.md` 在 profile 的
     `pnpm-workspace.yaml` 加 `allowBuilds`（`@google/genai`、`protobufjs` 置 `false`），
     再重跑。
-  - 模型一请求就 400「本地代理 billion-context 拦下了这条签名请求…」——不是 codearts 装
-    坏了，是 3.10 的重签/直通没配好。日志特征：`signed model request observed` 紧跟
-    `← upstream 400`。
 - **验证**：`- id: llm-codearts` 在 `--dump-config` 里；发一条真实模型请求能出 token。
 
 ### 3.9 `@liustack/modlens`
@@ -534,40 +527,7 @@ dsh plugin --profile <profile> add "$PROFILE_DIR/plugins/dsh-connect-loomy-<vers
   `npx @liustack/modlens doctor` 看每个 provider 的具体失败原因，不要在 DSH 侧找。
 - **验证**：`- id: modlens` 在 `--dump-config` 里；对一张真实图片跑一次读图。
 
-### 3.10 `billion-context`
-
-- **形态**：registry 包，注册 `bili-native` 与 `bili-compaction-gate` 两个条目；bundle
-  补丁文件名是 `./dsh.bundle.patch.yml`（与多数插件的 `cordis.patch.yml` 不同，别按
-  文件名猜）。
-- **安装**：`dsh plugin --profile <profile> add billion-context@latest`。**装完必须写
-  独立配置文件**（不是 profile 的 `cordis.patch.yml`）：
-
-```bash
-CFG="${BILI_CONFIG_FILE:-$HOME/.config/billion-context/billion-context.json}"
-mkdir -p "$(dirname "$CFG")"
-printf '{"providers":{},"resign":{"sdk-hmac-sha256":{"passthrough":true}}}\n' > "$CFG"
-```
-
-- **注意**：
-  - 与 `dsh-codearts` 共存时，它靠重写请求体做压缩，而 `SDK-HMAC-SHA256` 的签名覆盖
-    body；拿不到重签凭据就本地拒绝（模型 400）。上面的 `passthrough` 是「放弃压缩、让
-    签名原样过去」；只有内置 scheme `sdk-hmac-sha256` 生效，其它 scheme 的
-    `passthrough` 是 INERT。
-  - 每次请求重读配置，保存即生效；拿不准就重启宿主。
-  - 直通后这条链路**不做上下文压缩**。要压缩就走重签：
-    `<DSH_HOME>/bin/codearts-resign-sync.sh --enable` 把
-    `<DSH_HOME>/.codearts-accounts.json` 的 `accessKeyId` / `secretAccessKey` /
-    `token` 转成 `{access_key_id, secret_access_key, security_token}` 写进
-    `<DSH_HOME>/.credentials.yaml` 的 `refs:` 并钉 `credentialRef`（ref 须是环境变量
-    名形式、文件权限 600）。`token` 是约 1 小时的短时 STS，必须挂 cron 每 2 分钟同步，
-    否则重签带过期 token 撞上游 401；一旦解析到 cred，`passthrough` 不再参与判定，
-    两条路按需二选一。
-  - 别指望 `<DSH_HOME>/jet-hub/state.json`：那是另一套 codearts 插件的凭据源，
-    `dsh-codearts` 不写它。
-- **验证**：`curl -s http://127.0.0.1:<bili 端口>/__bili/resign` 要同时看到
-  `passthrough: true` 与 `passthroughApplies: true`；再跑一条 codearts 模型请求。
-
-### 3.11 `dsh-context`
+### 3.10 `dsh-context`
 
 - **形态**：registry 包，注册 `dsh-context` 条目（`config.defaultOverviewRange`，默认
   `today`），它就是 **Context 页**；UI 平台为 web。
@@ -578,7 +538,7 @@ printf '{"providers":{},"resign":{"sdk-hmac-sha256":{"passthrough":true}}}\n' > 
   装着它但 Context 页没注册，先查它的 entry 是否被 disable。
 - **验证**：`- id: dsh-context` 在 `--dump-config` 里；侧边栏能打开某个会话的 Context。
 
-### 3.12 `dsh-free-search`
+### 3.11 `dsh-free-search`
 
 - **形态**：registry 上的同名包**落后于仓库**，所以走 `link:` 本地 clone；仓库自带
   `lib/`，不需要构建。`engines.dsh` 为 `>=0.2.1-rc.2 <0.4.0-0`，带
@@ -596,7 +556,7 @@ dsh plugin --profile <profile> add "dsh-free-search@link:$PROFILE_DIR/plugins/ds
   会让插件从 profile 里「消失」，用 `add ...@link:<path>` 恢复。
 - **验证**：`- id: dsh-free-search`；`dsh plugin ls` 里显示为链接路径。
 
-### 3.13 `dsh-model-master`
+### 3.12 `dsh-model-master`
 
 - **形态**：registry 包，纯面板（`dsh.client.platform: "web"` + 自带 `client.js`），
   注册 `model-master` 条目。
@@ -605,7 +565,7 @@ dsh plugin --profile <profile> add "dsh-free-search@link:$PROFILE_DIR/plugins/ds
   model / provider 段——别在面板里改完又手改 `cordis.patch.yml`，两处真相会打架。
 - **验证**：`- id: model-master`；模型配置面板能读写并存住一次改动（重启后仍在）。
 
-### 3.14 `dsh-scnet-connect`
+### 3.13 `dsh-scnet-connect`
 
 - **形态**：registry 包，注册 `scnet-connect` provider；`engines.dsh` 是多段区间（含
   `0.2.3` 线），换宿主线前先确认它覆盖。
@@ -614,7 +574,7 @@ dsh plugin --profile <profile> add "dsh-free-search@link:$PROFILE_DIR/plugins/ds
   grep 时两个都试。
 - **验证**：`- id: scnet-connect`；模型列表能选到并发一条请求。
 
-### 3.15 `dsh-session-manager`
+### 3.14 `dsh-session-manager`
 
 - **形态**：registry 包，纯面板；只有 `engines.node`（`^22.15.0 || >=24.0.0`），没有
   `engines.dsh`。
@@ -624,7 +584,7 @@ dsh plugin --profile <profile> add "dsh-free-search@link:$PROFILE_DIR/plugins/ds
   安装失败。
 - **验证**：`- id: dsh-session-manager`；面板能列出并切换会话。
 
-### 3.16 `dsh-purge-community`
+### 3.15 `dsh-purge-community`
 
 - **形态**：npm 上没有，只发 Release tgz；注册 `dsh-purge` / `dsh-purge-redteam` /
   `dsh-purge-presets` 等多条 entry，带 `dsh-purge` / `purge-community` 命令行。
