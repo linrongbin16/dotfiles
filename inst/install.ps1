@@ -682,26 +682,21 @@ function AddProfileSource([string]$path, [string]$line, [string]$newLine = "`r`n
   [System.IO.File]::AppendAllText($path, $block, $encoding)
 }
 
-# Install the skills kept in `dsh-skills/` into `~/.dsh/skills`, one link per skill.
+# Install the skills kept in `skills/`, one link per skill, into each agent's directory.
 #
-# The Unix installer (`inst/install.sh`, function `dsh_skills`) links them, and this does the same: a
-# link rather than a copy keeps the installed skills equal to the checkout, so editing or pulling a
-# skill takes effect without re-running the installer. The reason `ghostty_configs` links its
-# directory instead of copying it is the same.
+# The Unix installer (`inst/install.sh`, function `skills`) links them the same way: a link
+# rather than a copy keeps the installed skills equal to the checkout, so editing or pulling a skill
+# takes effect without re-running the installer. The reason `ghostty_configs` links its directory
+# instead of copying it is the same.
 #
-# dsh discovers a skill from its directory, so each top-level directory under `dsh-skills/` is one
-# skill; files such as `.gitkeep` are skipped.
-function DshSkills()
+# Every agent discovers a skill from its directory, so each top-level directory under `skills/` is
+# one skill; files such as `.gitkeep` are skipped.
+function Skills()
 {
-  Info "install dsh skills for windows"
+  Info "install skills for windows"
 
   # The repository root is the parent of `inst/`, where this file lives.
-  $sourceDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'dsh-skills'
-
-  # `DSH_HOME` overrides the default location, the same way it does for dsh itself
-  # (`@deepseek-ai/dsh-home-paths` reads it before falling back to `~/.dsh`).
-  $dshHome = if ($env:DSH_HOME) { $env:DSH_HOME } else { Join-Path $HOME '.dsh' }
-  $targetDir = Join-Path $dshHome 'skills'
+  $sourceDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'skills'
 
   if (-not (Test-Path -LiteralPath $sourceDir -PathType Container))
   {
@@ -709,59 +704,106 @@ function DshSkills()
     return
   }
 
-  New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
-
   foreach ($skill in (Get-ChildItem -LiteralPath $sourceDir -Directory | Sort-Object -Property Name))
   {
-    $source = $skill.FullName
-    $target = Join-Path $targetDir $skill.Name
-    $existing = Get-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
-
-    if ($existing -and $existing.LinkType)
+    $agents = SkillsAgents -name $skill.Name
+    if (-not $agents)
     {
-      # A link from a previous run that already points at this checkout: nothing to redo. A stale
-      # link is removed as a link, not as the directory it points at.
-      $linkTarget = @($existing.Target)[0]
-      if ($linkTarget)
+      Info "'$($skill.Name)' is not assigned to any agent, skip..."
+      continue
+    }
+
+    foreach ($agent in $agents)
+    {
+      $targetDir = SkillsDir -agent $agent
+      $source = $skill.FullName
+      $target = Join-Path $targetDir $skill.Name
+      New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
+      $existing = Get-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
+
+      if ($existing -and $existing.LinkType)
       {
-        if (-not [System.IO.Path]::IsPathRooted($linkTarget))
+        # A link from a previous run that already points at this checkout: nothing to redo. A stale
+        # link is removed as a link, not as the directory it points at.
+        $linkTarget = @($existing.Target)[0]
+        if ($linkTarget)
         {
-          $linkTarget = Join-Path (Split-Path -Parent $target) $linkTarget
+          if (-not [System.IO.Path]::IsPathRooted($linkTarget))
+          {
+            $linkTarget = Join-Path (Split-Path -Parent $target) $linkTarget
+          }
+          if ([System.IO.Path]::GetFullPath($linkTarget).TrimEnd('') -eq
+              [System.IO.Path]::GetFullPath($source).TrimEnd(''))
+          {
+            SkipInfo "$agent/$($skill.Name)"
+            continue
+          }
         }
-        if ([System.IO.Path]::GetFullPath($linkTarget).TrimEnd('\') -eq
-            [System.IO.Path]::GetFullPath($source).TrimEnd('\'))
-        {
-          SkipInfo $skill.Name
-          continue
-        }
+
+        Info "remove the stale link '$target'"
+        Remove-Item -LiteralPath $target -Force
+      }
+      elseif ($existing)
+      {
+        # A real directory from a manual install: the repository stays the source of truth, the same
+        # way the Unix installer replaces whatever is in the way.
+        Info "remove '$target' (replaced by the link to the checkout)"
+        Remove-Item -LiteralPath $target -Recurse -Force
       }
 
-      Info "remove the stale link '$target'"
-      Remove-Item -LiteralPath $target -Force
-    }
-    elseif ($existing)
-    {
-      # A real directory from a manual install: the repository stays the source of truth, the same
-      # way the Unix installer replaces whatever is in the way.
-      Info "remove '$target' (replaced by the link to the checkout)"
-      Remove-Item -LiteralPath $target -Recurse -Force
-    }
+      # A symbolic link first, because that is what the Unix installer creates and what each agent's
+      # skill loader documents. Creating one needs developer mode (which `Deps` turns on) or an
+      # elevated shell; a directory junction is the fallback for a machine that has neither -- it
+      # needs no elevation, and every agent resolves both the same way.
+      try
+      {
+        New-Item -ItemType SymbolicLink -Path $target -Target $source -ErrorAction Stop | Out-Null
+      }
+      catch
+      {
+        Info "symbolic link failed ('$($_.Exception.Message)'), fall back to a junction"
+        New-Item -ItemType Junction -Path $target -Target $source -ErrorAction Stop | Out-Null
+      }
 
-    # A symbolic link first, because that is what the Unix installer creates and what dsh's skill
-    # loader documents. Creating one needs developer mode (which `Deps` turns on) or an elevated
-    # shell; a directory junction is the fallback for a machine that has neither -- it needs no
-    # elevation, and dsh resolves both the same way.
-    try
-    {
-      New-Item -ItemType SymbolicLink -Path $target -Target $source -ErrorAction Stop | Out-Null
+      Info "link '$source' to '$target' - done"
     }
-    catch
-    {
-      Info "symbolic link failed ('$($_.Exception.Message)'), fall back to a junction"
-      New-Item -ItemType Junction -Path $target -Target $source -ErrorAction Stop | Out-Null
-    }
+  }
+}
 
-    Info "link '$source' to '$target' - done"
+# Directory each agent reads its skills from. `dsh` honours `DSH_HOME`, the same way the dsh CLI
+# does; the other two have no such override.
+function SkillsDir()
+{
+  param([string] $agent)
+
+  switch ($agent)
+  {
+    'dsh' {
+      $dshHome = if ($env:DSH_HOME) { $env:DSH_HOME } else { Join-Path $HOME '.dsh' }
+      return Join-Path $dshHome 'skills'
+    }
+    'codex' { return Join-Path $HOME '.agents\skills' }
+    'claude' { return Join-Path $HOME '.claude\skills' }
+    default { throw "unknown agent '$agent'" }
+  }
+}
+
+# Which agents get which skill. A skill nobody is assigned to is skipped rather than guessed at:
+# the list here is the whole routing table. Keep it in step with `skills_agents` in
+# `inst/install.sh`.
+#
+# - `install-skills-list` only records upstream repositories, so it is identical for every agent.
+# - `install-dsh-plugins` documents `dsh plugin` and the dsh profile layout, none of which exists
+#   for the other two.
+function SkillsAgents()
+{
+  param([string] $name)
+
+  switch ($name)
+  {
+    'install-skills-list' { return @('dsh', 'codex', 'claude') }
+    'install-dsh-plugins' { return @('dsh') }
+    default { return @() }
   }
 }
 
@@ -795,7 +837,7 @@ function Main()
   Deps
   RustDeps
   GitConfigs
-  DshSkills
+  Skills
   ProfileConfigs
   Info "done"
 }

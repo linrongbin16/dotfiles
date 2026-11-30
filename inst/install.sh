@@ -146,44 +146,82 @@ ghostty_configs() {
   touch "$HOME/.config/ghostty/ghostty-custom"
 }
 
-# Install skills in `dsh-skills/` into `~/.dsh/skills`.
-dsh_skills() {
-  local source_dir="$DOTFILES_HOME/dsh-skills"
-  local target_dir="$HOME/.dsh/skills"
+# Directory each agent reads its skills from. `dsh` honours `DSH_HOME`, the
+# same way the dsh CLI does; the other two have no such override.
+skills_dir() {
+  case "$1" in
+  dsh) printf '%s' "${DSH_HOME:-$HOME/.dsh}/skills" ;;
+  codex) printf '%s' "$HOME/.agents/skills" ;;
+  claude) printf '%s' "$HOME/.claude/skills" ;;
+  *)
+    info "unknown agent '$1'"
+    return 1
+    ;;
+  esac
+}
+
+# Which agents get which skill. A skill nobody is assigned to is skipped rather
+# than guessed at: the list here is the whole routing table.
+#
+# - `install-skills-list` only records upstream repositories, so it is identical
+#   for every agent.
+# - `install-dsh-plugins` documents `dsh plugin` and the dsh profile layout, none
+#   of which exists for the other two.
+skills_agents() {
+  case "$1" in
+  install-skills-list) printf '%s\n' dsh codex claude ;;
+  install-dsh-plugins) printf '%s\n' dsh ;;
+  *) return 1 ;;
+  esac
+}
+
+# Install the skills in `skills/` into every agent's skill directory.
+skills() {
+  local source_dir="$DOTFILES_HOME/skills"
 
   if [ ! -d "$source_dir" ]; then
     info "'$source_dir' is not a directory, skip..."
     return 0
   fi
 
-  mkdir -p "$target_dir"
-
-  local skill name target
-  while IFS= read -r skill; do
+  local skill name agents agent target_dir target
+  while IFS= read -r skill <&4; do
     # `find` prints nothing when the directory only holds `.gitkeep`, and the
     # here-string below then yields one empty line.
     [ -n "$skill" ] || continue
 
     name="$(basename "$skill")"
-    target="$target_dir/$name"
-
-    # A link from a previous run already points at this checkout, so there is
-    # nothing to redo.
-    if [ -L "$target" ] && [ "$(readlink "$target")" = "$skill" ]; then
-      skip_info "$name"
+    if ! agents="$(skills_agents "$name")"; then
+      info "'$name' is not assigned to any agent, skip..."
       continue
     fi
 
-    # Replace whatever is in the way (an older link, or a real directory from a
-    # manual install) so the repository stays the source of truth. `rm -rf` on
-    # a link removes the link itself, not the directory it points at.
-    if [ -e "$target" ] || [ -L "$target" ]; then
-      rm -rf "$target"
-    fi
+    # `${agents}` is newline-separated and is read on another fd: an unquoted
+    # expansion would be one word under zsh, and this loop's stdin is the
+    # directory list fed in below.
+    while IFS= read -r agent <&3; do
+      target_dir="$(skills_dir "$agent")"
+      target="$target_dir/$name"
+      mkdir -p "$target_dir"
 
-    ln -s "$skill" "$target"
-    info "link '$skill' to '$target' - done"
-  done <<EOF
+      # A link from a previous run already points at this checkout, so there is
+      # nothing to redo.
+      if [ -L "$target" ] && [ "$(readlink "$target")" = "$skill" ]; then
+        skip_info "$agent/$name"
+        continue
+      fi
+
+      # Replace whatever is in the way (an older link, or a real directory from
+      # a manual install) so the repository stays the source of truth. `rm -rf`
+      # on a link removes the link itself, not the directory it points at.
+      if [ -e "$target" ] || [ -L "$target" ]; then
+        rm -rf "$target"
+      fi
+
+      ln -s "$skill" "$target"
+      info "link '$skill' to '$target' - done"
+    done 3<<<"$agents"
+  done 4<<EOF
 $(find "$source_dir" -mindepth 1 -maxdepth 1 -type d)
 EOF
 }
@@ -214,7 +252,7 @@ main() {
   prompt_deps
   git_configs
   ghostty_configs
-  dsh_skills
+  skills
   profile_configs
   info "done"
 }
