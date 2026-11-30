@@ -23,6 +23,13 @@ function SkipInfo([string]$content)
   Info "'$content' already exist, skip..."
 }
 
+# Something the installer could not do as asked, but that is not a reason to abort: used where the
+# alternative is a silent no-op.
+function Warn([string]$content)
+{
+  Write-Host "[dotfiles] - warning: $content"
+}
+
 # Run `$command` and abort the whole installation when it exits with a non-zero code.
 function InvokeChecked([string]$command, [string]$action)
 {
@@ -682,15 +689,25 @@ function AddProfileSource([string]$path, [string]$line, [string]$newLine = "`r`n
   [System.IO.File]::AppendAllText($path, $block, $encoding)
 }
 
-# Install the skills kept in `skills/`, one link per skill, into each agent's directory.
+# Every agent this installer manages. The routing table (`SkillsAgents`) picks a subset per skill,
+# and `Skills` walks this whole list, so a skill unassigned from an agent also has its old link
+# removed instead of lingering in that agent's directory.
+$script:SkillAgentNames = @('dsh', 'codex', 'claude')
+
+# Install the skills kept in `skills/`, one link per skill, into every agent that should get it.
 #
-# The Unix installer (`inst/install.sh`, function `skills`) links them the same way: a link
-# rather than a copy keeps the installed skills equal to the checkout, so editing or pulling a skill
-# takes effect without re-running the installer. The reason `ghostty_configs` links its directory
-# instead of copying it is the same.
+# The Unix installer (`inst/install.sh`, function `skills`) links them the same way: a link rather
+# than a copy keeps the installed skills equal to the checkout, so editing or pulling a skill takes
+# effect without re-running the installer. The reason `ghostty_configs` links its directory instead
+# of copying it is the same.
 #
 # Every agent discovers a skill from its directory, so each top-level directory under `skills/` is
 # one skill; files such as `.gitkeep` are skipped.
+#
+# Installing is declarative: the routing table is resolved into the desired state for every agent
+# first, then each agent's directory is brought to it -- missing links created, links that no longer
+# belong removed -- so the directory ends up equal to the checkout instead of accumulating whatever
+# an earlier run (or a hand-made install) left behind.
 function Skills()
 {
   Info "install skills for windows"
@@ -704,74 +721,166 @@ function Skills()
     return
   }
 
+  # `agent -> skill names`: the whole desired state, resolved before anything on disk is touched.
+  $routing = @{}
+  foreach ($agent in $script:SkillAgentNames)
+  {
+    $routing[$agent] = @()
+  }
+
   foreach ($skill in (Get-ChildItem -LiteralPath $sourceDir -Directory | Sort-Object -Property Name))
   {
-    $agents = SkillsAgents -name $skill.Name
-    if (-not $agents)
+    # `@()` around the call, because `SkillsAgents` answers with a bare string for a one-agent skill
+    # and with `$null` when a skill is routed nowhere.
+    $agents = @(SkillsAgents -name $skill.Name)
+    if ($agents.Count -eq 0)
     {
-      Info "'$($skill.Name)' is not assigned to any agent, skip..."
+      # The table is the whole routing table, so this skill installs nowhere, and nothing else would
+      # ever report it: say it out loud instead of skipping quietly.
+      Warn "'$($skill.Name)' is not assigned to any agent, skipped"
       continue
     }
 
     foreach ($agent in $agents)
     {
-      $targetDir = SkillsDir -agent $agent
-      $source = $skill.FullName
-      $target = Join-Path $targetDir $skill.Name
-      New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
-      $existing = Get-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
-
-      if ($existing -and $existing.LinkType)
+      # Fail here, before any directory is touched, rather than routing a skill into a bucket that
+      # the loop below never visits.
+      if ($script:SkillAgentNames -notcontains $agent)
       {
-        # A link from a previous run that already points at this checkout: nothing to redo. A stale
-        # link is removed as a link, not as the directory it points at.
-        $linkTarget = @($existing.Target)[0]
-        if ($linkTarget)
-        {
-          if (-not [System.IO.Path]::IsPathRooted($linkTarget))
-          {
-            $linkTarget = Join-Path (Split-Path -Parent $target) $linkTarget
-          }
-          if ([System.IO.Path]::GetFullPath($linkTarget).TrimEnd('') -eq
-              [System.IO.Path]::GetFullPath($source).TrimEnd(''))
-          {
-            SkipInfo "$agent/$($skill.Name)"
-            continue
-          }
-        }
-
-        Info "remove the stale link '$target'"
-        Remove-Item -LiteralPath $target -Force
+        throw "skill '$($skill.Name)' is assigned to unknown agent '$agent'"
       }
-      elseif ($existing)
-      {
-        # A real directory from a manual install: the repository stays the source of truth, the same
-        # way the Unix installer replaces whatever is in the way.
-        Info "remove '$target' (replaced by the link to the checkout)"
-        Remove-Item -LiteralPath $target -Recurse -Force
-      }
-
-      # A symbolic link first, because that is what the Unix installer creates and what each agent's
-      # skill loader documents. Creating one needs developer mode (which `Deps` turns on) or an
-      # elevated shell; a directory junction is the fallback for a machine that has neither -- it
-      # needs no elevation, and every agent resolves both the same way.
-      try
-      {
-        New-Item -ItemType SymbolicLink -Path $target -Target $source -ErrorAction Stop | Out-Null
-      }
-      catch
-      {
-        Info "symbolic link failed ('$($_.Exception.Message)'), fall back to a junction"
-        New-Item -ItemType Junction -Path $target -Target $source -ErrorAction Stop | Out-Null
-      }
-
-      Info "link '$source' to '$target' - done"
+      $routing[$agent] += $skill.Name
     }
   }
+
+  foreach ($agent in $script:SkillAgentNames)
+  {
+    $targetDir = SkillsDir -agent $agent
+    New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
+
+    foreach ($name in $routing[$agent])
+    {
+      SetSkillLink `
+        -source (Join-Path $sourceDir $name) `
+        -target (Join-Path $targetDir $name) `
+        -label "$agent/$name"
+    }
+
+    # Links this agent's directory still holds for skills that are gone from the repository, or that
+    # the table no longer routes here.
+    RemoveStaleSkills -targetDir $targetDir -sourceDir $sourceDir -keep $routing[$agent]
+  }
+}
+
+# Bring one `target` path in line with `source`. A link that already points there is left alone;
+# anything else in the way is replaced -- a stale link is removed as a link, not as the directory it
+# points at, and a real directory from a manual install loses to the checkout, the same way the Unix
+# installer replaces whatever is in the way.
+function SetSkillLink()
+{
+  param([string] $source, [string] $target, [string] $label)
+
+  $existing = Get-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
+
+  if ($existing -and $existing.LinkType)
+  {
+    $linkTarget = @($existing.Target)[0]
+    if ($linkTarget)
+    {
+      $linkTarget = NormalizePath $linkTarget (Split-Path -Parent $target)
+      if ($linkTarget -eq (NormalizePath $source))
+      {
+        SkipInfo $label
+        return
+      }
+    }
+
+    Info "remove the stale link '$target'"
+    Remove-Item -LiteralPath $target -Force
+  }
+  elseif ($existing)
+  {
+    # A real directory from a manual install: the repository stays the source of truth.
+    Info "remove '$target' (replaced by the link to the checkout)"
+    Remove-Item -LiteralPath $target -Recurse -Force
+  }
+
+  # A symbolic link first, because that is what the Unix installer creates and what each agent's
+  # skill loader documents. Creating one needs developer mode (which `Deps` turns on) or an elevated
+  # shell; a directory junction is the fallback for a machine that has neither -- it needs no
+  # elevation, and every agent resolves both the same way.
+  try
+  {
+    New-Item -ItemType SymbolicLink -Path $target -Target $source -ErrorAction Stop | Out-Null
+  }
+  catch
+  {
+    Info "symbolic link failed ('$($_.Exception.Message)'), fall back to a junction"
+    New-Item -ItemType Junction -Path $target -Target $source -ErrorAction Stop | Out-Null
+  }
+
+  Info "link '$source' to '$target' - done"
+}
+
+# Remove the links under an agent's skill directory that no longer belong there: the skill was deleted
+# from the repository, or the routing table no longer assigns it to this agent. Only links pointing
+# into this checkout's `skills/` are touched -- anything else in that directory was not put there by
+# this installer and stays.
+function RemoveStaleSkills()
+{
+  param([string] $targetDir, [string] $sourceDir, [string[]] $keep = @())
+
+  $root = (NormalizePath $sourceDir) + [System.IO.Path]::DirectorySeparatorChar
+
+  foreach ($item in (Get-ChildItem -LiteralPath $targetDir -Force -ErrorAction SilentlyContinue))
+  {
+    if (-not $item.LinkType)
+    {
+      continue
+    }
+
+    $linkTarget = @($item.Target)[0]
+    if (-not $linkTarget)
+    {
+      continue
+    }
+
+    $resolved = NormalizePath $linkTarget (Split-Path -Parent $item.FullName)
+    if (-not $resolved.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase))
+    {
+      continue
+    }
+
+    if ($keep -contains (Split-Path -Leaf $resolved))
+    {
+      continue
+    }
+
+    Info "remove the link '$($item.FullName)' (no longer installed)"
+    Remove-Item -LiteralPath $item.FullName -Force
+  }
+}
+
+# Absolute form of a path with the trailing separator removed, so two spellings of the same directory
+# compare equal. A link may store a relative target, which resolves against `$baseDir`.
+function NormalizePath()
+{
+  param([string] $path, [string] $baseDir = '')
+
+  if ($baseDir -and -not [System.IO.Path]::IsPathRooted($path))
+  {
+    $path = Join-Path $baseDir $path
+  }
+
+  return [System.IO.Path]::GetFullPath($path).TrimEnd([char[]]@('\', '/'))
 }
 
 # Directory each agent reads its skills from. `dsh` honours `DSH_HOME`, the same way the dsh CLI
 # does; the other two have no such override.
+#
+# `$env:USERPROFILE` rather than `$HOME`: pwsh derives `$HOME` from an inherited `HOME` when the
+# environment sets one (git-bash and some CI images do), and then the skills would land in a
+# different profile than the one the agents -- and `ProfileConfigs` below -- use.
 function SkillsDir()
 {
   param([string] $agent)
@@ -779,11 +888,11 @@ function SkillsDir()
   switch ($agent)
   {
     'dsh' {
-      $dshHome = if ($env:DSH_HOME) { $env:DSH_HOME } else { Join-Path $HOME '.dsh' }
+      $dshHome = if ($env:DSH_HOME) { $env:DSH_HOME } else { Join-Path $env:USERPROFILE '.dsh' }
       return Join-Path $dshHome 'skills'
     }
-    'codex' { return Join-Path $HOME '.agents\skills' }
-    'claude' { return Join-Path $HOME '.claude\skills' }
+    'codex' { return Join-Path $env:USERPROFILE '.agents\skills' }
+    'claude' { return Join-Path $env:USERPROFILE '.claude\skills' }
     default { throw "unknown agent '$agent'" }
   }
 }
