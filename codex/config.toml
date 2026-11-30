@@ -1,0 +1,9 @@
+approval_policy = "on-request"
+approvals_reviewer = "user"
+sandbox_mode = "danger-full-access"
+
+[shell_environment_policy]
+inherit = "all"
+
+[tui]
+animations = false
