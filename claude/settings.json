@@ -1,0 +1,35 @@
+{
+  "env": {
+    "DISABLE_AUTO_COMPACT": "1"
+  },
+  "permissions": {
+    "allow": [
+      "Read",
+      "Bash",
+      "Edit",
+      "Write",
+      "NotebookEdit",
+      "WebFetch",
+      "WebSearch"
+    ],
+    "deny": [],
+    "ask": [
+      "Bash(rm:*)",
+      "Bash(sudo:*)",
+      "Bash(chmod:*)",
+      "Bash(chown:*)",
+      "Bash(curl:*)",
+      "Bash(wget:*)",
+      "Bash(git push:*)",
+      "Edit(~/.ssh/**)",
+      "Edit(~/.claude/**)",
+      "Edit(~/.zshrc)",
+      "Edit(~/.bashrc)"
+    ],
+    "defaultMode": "auto"
+  },
+  "sandbox": {
+    "enabled": false
+  },
+  "theme": "auto"
+}
