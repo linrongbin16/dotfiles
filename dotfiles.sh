@@ -18,6 +18,35 @@ else
   DOTFILES_SHELL=bash
 fi
 
+# shell predicates
+#
+# Shared by the blocks below: decide *whether* to take a command over, then
+# whether the tool is installed. Both are cheap builtins, so they run first.
+#
+# `_is_interactive` reads `$-`, which carries `i` only in an interactive shell
+# (bash and zsh both set it). A CI run of this file, a plain script, cron, or
+# `ssh host cmd` therefore never installs command interception.
+_is_interactive() {
+  case $- in
+    *i*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# `_is_agent` detects a shell spawned by a coding agent from the marker
+# variables each CLI injects:
+#   AI_AGENT         Claude Code (>= 2.1.138), OpenCode, pi, GitHub Copilot CLI
+#   CLAUDECODE       Claude Code, the widest Claude marker
+#   CODEX_THREAD_ID  Codex CLI shell commands
+#   CURSOR_AGENT     Cursor Agent
+#   GEMINI_CLI       Gemini CLI
+#   OPENCODE         OpenCode (it also sets a very generic `AGENT=1`)
+#   PI_CODING_AGENT  pi (>= 0.67.1)
+#   DSH_SHELL        dsh shell tool
+_is_agent() {
+  [ -n "${AI_AGENT:-}${CLAUDECODE:-}${CODEX_THREAD_ID:-}${CURSOR_AGENT:-}${GEMINI_CLI:-}${OPENCODE:-}${PI_CODING_AGENT:-}${DSH_SHELL:-}" ]
+}
+
 # ls
 alias l="eza -lh"
 alias ll="eza -alh"
@@ -95,8 +124,7 @@ if command -v mise >/dev/null 2>&1; then
 fi
 
 # zoxide
-if command -v zoxide >/dev/null 2>&1; then
-  # eval "$(zoxide init "$DOTFILES_SHELL")"
+if command -v zoxide >/dev/null 2>&1 && _is_interactive && ! _is_agent; then
   eval "$(zoxide init --cmd cd "$DOTFILES_SHELL")"
 fi
 
@@ -104,7 +132,7 @@ fi
 if [ -f "$HOME/.atuin/bin/env" ]; then
   . "$HOME/.atuin/bin/env"
 fi
-if command -v atuin >/dev/null 2>&1; then
+if command -v atuin >/dev/null 2>&1 && _is_interactive && ! _is_agent; then
   eval "$(atuin init "$DOTFILES_SHELL")"
 fi
 
