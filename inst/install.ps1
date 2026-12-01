@@ -325,6 +325,29 @@ function InstallPython3()
   DisableWindowsAppsPythonAlias
 }
 
+# Install `uv`, the Python package/project manager, from astral.sh's own installer.
+function InstallUv()
+{
+  $localBin = Join-Path $HOME ".local\bin"
+  AddProcessPathEntry -dir $localBin
+
+  if (TestCommand "uv")
+  {
+    SkipInfo "uv"
+    return
+  }
+
+  $command = 'powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"'
+  InvokeChecked -command $command -action "install 'uv' with command: '$command'"
+
+  # Fail here, with the reason, rather than in the first `uv sync` with a bare
+  # "not recognized as the name of a cmdlet".
+  if (-not (TestCommand "uv"))
+  {
+    throw "ran the uv installer but 'uv' is not usable (expected '$localBin')"
+  }
+}
+
 # Install the latest Node.js LTS through scoop, then pin it.
 #
 # Same reasoning as `InstallPython3`: the bucket ships the official nodejs.org archive (a plain
@@ -409,8 +432,9 @@ function Deps()
     InstallScoop $app
   }
 
-  # python3
+  # python3, uv
   InstallPython3
+  InstallUv
 
   # node/deno/bun
   InstallNodejs
@@ -806,13 +830,24 @@ function SkillsDir()
 
   switch ($agent)
   {
-    'dsh' {
-      $dshHome = if ($env:DSH_HOME) { $env:DSH_HOME } else { Join-Path $env:USERPROFILE '.dsh' }
+    'dsh'
+    {
+      $dshHome = if ($env:DSH_HOME)
+      { $env:DSH_HOME 
+      } else
+      { Join-Path $env:USERPROFILE '.dsh' 
+      }
       return Join-Path $dshHome 'skills'
     }
-    'codex' { return Join-Path $env:USERPROFILE '.agents\skills' }
-    'claude' { return Join-Path $env:USERPROFILE '.claude\skills' }
-    default { throw "unknown agent '$agent'" }
+    'codex'
+    { return Join-Path $env:USERPROFILE '.agents\skills' 
+    }
+    'claude'
+    { return Join-Path $env:USERPROFILE '.claude\skills' 
+    }
+    default
+    { throw "unknown agent '$agent'" 
+    }
   }
 }
 
@@ -829,9 +864,15 @@ function SkillsAgents()
 
   switch ($name)
   {
-    'install-skills-list' { return @('dsh', 'codex', 'claude') }
-    'install-dsh-plugins' { return @('dsh') }
-    default { return @() }
+    'install-skills-list'
+    { return @('dsh', 'codex', 'claude') 
+    }
+    'install-dsh-plugins'
+    { return @('dsh') 
+    }
+    default
+    { return @() 
+    }
   }
 }
 
