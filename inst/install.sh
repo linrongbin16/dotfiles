@@ -75,6 +75,10 @@ git_configs() {
   set_github_credential_helper
 }
 
+python_deps() {
+  install "curl -LsSf https://astral.sh/uv/install.sh | sh" "uv"
+}
+
 go_deps() {
   install "go install github.com/jesseduffield/lazygit@latest" "lazygit"
   install "go install github.com/umlx5h/gtrash@latest" "gtrash"
@@ -240,6 +244,7 @@ profile_configs() {
 
 main() {
   core_deps
+  python_deps
   go_deps
   rust_deps
   prompt_deps
