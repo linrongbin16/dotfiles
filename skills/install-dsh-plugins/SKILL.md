@@ -74,7 +74,7 @@ profile 的 `node_modules`、`pnpm-lock.yaml` 属于同一套安装状态，`lin
 | `${PROFILE_DIR}` | 目标 profile 目录 |
 
 所以清单本身不绑定某个 profile：同一份清单可以装到 `web`、`desktop`、`dsh-tui`、`headless`
-中的任何一个——只是 `dsh-tui` / `headless` 要先按 2.3 剔除那 5 个面板型插件。
+中的任何一个——只是 `dsh-tui` / `headless` 要先按 2.3 剔除那 4 个面板型插件。
 
 ### 1.4 先判断这个包该走哪条安装路径
 
@@ -104,8 +104,8 @@ git ls-files lib | wc -l; node -p "Object.keys(require('./package.json').scripts
 PowerShell 的 `Select-String`、`Get-FileHash`。
 
 第四条路常被忽略：**插件自己的 `package.json` 可能就带着发布渠道**。带
-`dsh.install`（`preferred` / `tarball` / `git`）的包（如 `dsh-purge-community`）
-直接照抄那里的 URL 和版本，不用猜仓库结构：
+`dsh.install`（`preferred` / `tarball` / `git`）的包直接照抄那里给的 URL 和版本，不用猜
+仓库结构：
 
 ```bash
 node -p "JSON.stringify(require('<pkg>/package.json').dsh?.install, null, 1)"
@@ -136,7 +136,7 @@ for (const name of fs.readdirSync(root)) {
 }'
 ```
 
-对 `dsh-tui` / `headless` 来说，「清单有、实装没有」里出现 2.3 那 5 个面板型插件是正常的。
+对 `dsh-tui` / `headless` 来说，「清单有、实装没有」里出现 2.3 那 4 个面板型插件是正常的。
 注意 `dsh plugin --profile <p> ls` 只列已装包，不认清单，别拿它当一致性判据。
 
 ### 1.6 运行脚本
@@ -279,7 +279,7 @@ WINHOME="$(wslpath "$(cmd.exe /c echo %USERPROFILE% 2>/dev/null | tr -d '\r')")"
 - 要钉死版本时别走脚本（脚本会把 registry 包推到最新兼容版），直接
   `dsh plugin add <pkg>@<version>`。
 - 第二节的三个维度都要先满足：维度一（免费积分插件）装完必须配凭据（1.9 / 2.2）；
-  维度二的 5 个面板型插件**不要装进 `dsh-tui`**（2.3）；维度三的 `dsh-bash-native`
+  维度二的 4 个面板型插件**不要装进 `dsh-tui`**（2.3）；维度三的 `dsh-bash-native`
   只在 Windows 装（2.4）。
 - 以下属于 profile 基础设施，不按插件处理：`@deepseek-ai/dsh-base`、
   `@deepseek-ai/dsh-web-app`、`@deepseek-harness-tui/dsh-tui`、
@@ -287,7 +287,7 @@ WINHOME="$(wslpath "$(cmd.exe /c echo %USERPROFILE% 2>/dev/null | tr -d '\r')")"
 
 ## 二、插件清单
 
-清单里 15 个插件按**三个维度**划分。维度之间正交，一个插件可以同时命中多个；每命中一个
+清单里 14 个插件按**三个维度**划分。维度之间正交，一个插件可以同时命中多个；每命中一个
 维度，就多一条必须先满足的规则。
 
 ### 2.1 三个维度
@@ -295,7 +295,7 @@ WINHOME="$(wslpath "$(cmd.exe /c echo %USERPROFILE% 2>/dev/null | tr -d '\r')")"
 | 维度 | 判据 | 命中者 | 命中后的规则 |
 | --- | --- | --- | --- |
 | 一、免费积分 | 靠 agent 平台客户端的凭据 / token 直接吃平台积分与模型 | 7 个（2.2） | 必须先配好凭据；WSL 下要额外钉路径（1.9） |
-| 二、profile 适配 | 产出只有 web 前端面板 | 5 个（2.3） | 只装 `web` / `desktop`，**不装 `dsh-tui`** |
+| 二、profile 适配 | 产出只有 web 前端面板 | 4 个（2.3） | 只装 `web` / `desktop`，**不装 `dsh-tui`** |
 | 三、OS 适配 | 只能在某个操作系统上跑 | 1 个（2.4） | 其它系统**不装** |
 
 三个维度都没命中的有 2 个：`@liustack/modlens`、`dsh-free-search`
@@ -329,11 +329,10 @@ Windows 侧可执行文件才能解）。
 
 ### 2.3 维度二：profile 适配（只装 `web` / `desktop`）
 
-这 5 个是**面板型插件**，主功能就是 web 前端上的视图（侧边栏、页面、设置项）。`dsh-tui`
+这 4 个是**面板型插件**，主功能就是 web 前端上的视图（侧边栏、页面、设置项）。`dsh-tui`
 是终端渲染器，不加载 web client bundle，也没有它们 inject 的那些 UI slot：
 
-`dsh-better-sidebar`、`dsh-context`、`dsh-session-manager`、`dsh-model-master`、
-`dsh-purge-community`
+`dsh-better-sidebar`、`dsh-context`、`dsh-session-manager`、`dsh-model-master`
 
 | 插件 | 它 inject / 挂载的东西 | 为什么 `dsh-tui` 里没有意义 |
 | --- | --- | --- |
@@ -341,7 +340,6 @@ Windows 侧可执行文件才能解）。
 | `dsh-context` | `dsh-client-ui-primitives`、`dsh-client-ui-sidebar-right` | Context 页是 web 页面，TUI 没有对应视图 |
 | `dsh-session-manager` | `dsh-client-ui-slots` | 会话管理面板走 UI slot |
 | `dsh-model-master` | 自带 `client.js`（platform web） | 模型配置面板是 web 前端 |
-| `dsh-purge-community` | `dsh-client-runtime`、`dsh-client-ui-settings`、`dsh-client-ui-sidebar-right` | 社区页 / 设置页都在 web 前端；服务端工具能用，但主界面在 TUI 不存在 |
 
 判断方法（不要背表，装之前现查一条就够）：
 
@@ -393,15 +391,11 @@ web client bundle，按同一原则处理。
 | `dsh-model-master` | — | 仅 web / desktop | — | registry `latest` |
 | `dsh-scnet-connect` | ✓ SCNet | — | — | registry `latest` |
 | `dsh-session-manager` | — | 仅 web / desktop | — | registry `latest` |
-| `dsh-purge-community` | — | 仅 web / desktop | — | 固定 URL tgz |
 
 ### 2.6 与本机实装的差异
 
 - `dsh-bash-native` 在非 Windows 的机器上不会装：清单里的 `os: ["windows"]` 会让脚本
   `skip` 它（见 2.4）。
-- `dsh-purge-community` 的清单规格是**安装当时的快照** `v1.7.24`，本机 `web` profile 里实装
-  的是 `1.7.25`。下次 `--apply` 会把它退回 1.7.24；要对齐就改清单里的 tag 与文件名（两处都
-  要改）再 `--apply`。清单不跟随上游，升级值按 1.4 的命令现查。
 - `dsh-rtk-workbench` 实装在 `web` profile 里，但**不在清单中**：要么按 1.4 定好装法补进
   `plugins.json`（并补第三节子章节），要么把它从 profile 摘掉。别留「清单说不清它从哪
   来」的状态。
@@ -412,7 +406,7 @@ web client bundle，按同一原则处理。
 见 1.10。按第二节的维度索引：
 
 - **维度一（免费积分）**：3.1–3.5、3.8、3.13——凭据背景见 1.9，WSL 下每个都有额外配置。
-- **维度二（只装 web / desktop）**：3.7、3.10、3.12、3.14、3.15。
+- **维度二（只装 web / desktop）**：3.7、3.10、3.12、3.14。
 - **维度三（只装 Windows）**：3.6。
 - 三个维度都没命中：3.9、3.11。
 
@@ -583,22 +577,3 @@ dsh plugin --profile <profile> add "dsh-free-search@link:$PROFILE_DIR/plugins/ds
   插件，不进 `dsh-tui`；它的 `/session-manager/api/*` 路由要浏览器 cookie，401/403 不是
   安装失败。
 - **验证**：`- id: dsh-session-manager`；面板能列出并切换会话。
-
-### 3.15 `dsh-purge-community`
-
-- **形态**：npm 上没有，只发 Release tgz；注册 `dsh-purge` / `dsh-purge-redteam` /
-  `dsh-purge-presets` 等多条 entry，带 `dsh-purge` / `purge-community` 命令行。
-- **取地址**：它的 `package.json` 里 `dsh.install` 直接给 `preferred: tarball`、
-  `tarball: <固定 URL>`、`git: <repo>`——照抄，别猜。
-- **安装**（固定 URL 路径）：
-
-```bash
-dsh plugin --profile <profile> add \
-  "https://github.com/kingcharleslzy-ai/dsh-purge/releases/download/<tag>/dsh-purge-community-<version>.tgz"
-```
-
-- **注意**：URL **必须带 tag 和版本号**，不要用 `releases/latest/download/...`（同名资产
-  可能被替换，装上什么不可复现）。升级就是换 tag 与文件名。手工复制发布文件时必须整包
-  复制（含 `adapter/`、`vendor/`、WASM、`locale` 等），只拷入口脚本会加载失败——用官方
-  tgz 不会有这个问题。旧 tgz 不会自动清理。2.3 的 web / desktop 专属插件，不进 `dsh-tui`。
-- **验证**：`- id: dsh-purge` 在 `--dump-config` 里；社区页 / 设置页能打开。

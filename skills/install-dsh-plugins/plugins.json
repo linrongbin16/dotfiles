@@ -33,11 +33,6 @@
       "name": "dsh-session-manager",
       "spec": "latest",
       "note": "engines.node 门槛较高，装在过旧的 node 上会被拒"
-    },
-    {
-      "name": "dsh-purge-community",
-      "spec": "https://github.com/kingcharleslzy-ai/dsh-purge/releases/download/v1.7.24/dsh-purge-community-1.7.24.tgz",
-      "note": "不在 npm 上：只能装 Release 的固定版本 tgz 直链。升级时换 tag 与文件名"
     }
   ]
 }
