@@ -287,11 +287,6 @@ agents_md() {
   for agent in dsh codex claude; do
     name="$(agent_instruction_file "$agent")"
     source="$DOTFILES_HOME/$agent/$name"
-    if [ ! -f "$source" ]; then
-      info "'$source' is not a file, skip..."
-      continue
-    fi
-
     target_dir="$(agent_home "$agent")"
     target="$target_dir/$name"
     mkdir -p "$target_dir"
