@@ -150,18 +150,26 @@ ghostty_configs() {
   touch "$HOME/.config/ghostty/ghostty-custom"
 }
 
-# Directory each agent reads its skills from. `dsh` honours `DSH_HOME`, the
-# same way the dsh CLI does; the other two have no such override.
-skills_dir() {
+# Home of each agent (`~/.dsh`, `~/.codex`, `~/.claude`): the directory that
+# holds its skills and its instruction file. `dsh` honours `DSH_HOME`, the same
+# way the dsh CLI does; the other two have no such override.
+agent_home() {
   case "$1" in
-  dsh) printf '%s' "${DSH_HOME:-$HOME/.dsh}/skills" ;;
-  codex) printf '%s' "$HOME/.agents/skills" ;;
-  claude) printf '%s' "$HOME/.claude/skills" ;;
+  dsh) printf '%s' "${DSH_HOME:-$HOME/.dsh}" ;;
+  codex) printf '%s' "$HOME/.codex" ;;
+  claude) printf '%s' "$HOME/.claude" ;;
   *)
     info "unknown agent '$1'"
     return 1
     ;;
   esac
+}
+
+# Directory each agent reads its skills from.
+skills_dir() {
+  local home
+  home="$(agent_home "$1")" || return 1
+  printf '%s/skills' "$home"
 }
 
 # Which agents get which skill. A skill nobody is assigned to is skipped rather
@@ -182,7 +190,7 @@ skills_agents() {
 # Link the skills in `skills/` into every agent's skill directory. A link keeps
 # every agent reading this checkout, so editing a skill here takes effect without
 # reinstalling, and an updated skill never leaves a stale copy behind.
-skills() {
+agents() {
   local source_dir="$DOTFILES_HOME/skills"
 
   if [ ! -d "$source_dir" ]; then
@@ -252,7 +260,7 @@ main() {
   prompt_deps
   git_configs
   ghostty_configs
-  skills
+  agents
   profile_configs
   info "done"
 }
