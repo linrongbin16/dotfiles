@@ -214,56 +214,47 @@ backup_instruction_file() {
 }
 
 # Make `$2` a real file reading the checkout's `$1` through the `@` reference
-# that Claude Code and Codex expand on load. Local lines already in `$2` stay
-# below the reference, so the agent still gets them after the imported file.
+# that Claude Code and Codex expand on load. The reference goes last, so lines
+# the user keeps in `$2` stay in front of it, and it is written at most once.
 reference_instruction_file() {
   local source="$1"
   local target="$2"
   local marker="@$source"
-  local tmp
 
   mkdir -p "$(dirname "$target")"
 
-  # A link here is what the previous install style left behind: expanding it
-  # would load this checkout's file twice, so drop it (backed up) and start the
-  # file over.
-  if [ -L "$target" ]; then
-    if [ -e "$target" ] && cmp -s "$source" "$target"; then
-      backup_instruction_file "$target"
-      rm -f "$target"
-      printf '%s\n' "$marker" >"$target"
-      info "reference '$source' from '$target' - done"
-      return 0
-    fi
-    if [ -e "$target" ]; then
-      backup_instruction_file "$target"
-    fi
-    rm -f "$target"
-  elif [ -f "$target" ]; then
-    if [ "$(head -n 1 "$target")" = "$marker" ]; then
-      info "'$target' already references '$source', skip..."
-      return 0
-    fi
-    # An older install copied the file here: keeping that copy below the
-    # reference would load the same content twice.
-    backup_instruction_file "$target"
-    if cmp -s "$source" "$target"; then
-      printf '%s\n' "$marker" >"$target"
-      info "reference '$source' from '$target' - done"
-      return 0
-    fi
-    tmp="$(mktemp "$target.XXXXXX")"
-    {
-      printf '%s\n' "$marker"
-      cat "$target"
-    } >"$tmp"
-    chmod 644 "$tmp"
-    mv -f "$tmp" "$target"
-    info "reference '$source' from '$target' - done"
+  # An earlier install may already have added it, at the top under the old style
+  # or at the end: never add a second copy.
+  if [ -e "$target" ] && grep -qxF -- "$marker" "$target"; then
+    info "'$target' already references '$source', skip..."
     return 0
   fi
 
-  printf '%s\n' "$marker" >"$target"
+  # A link is what the older install style left behind. Writing through it would
+  # edit this checkout, and appending to the copy it resolves to would load the
+  # same content twice, so keep that content as a backup and start the file over.
+  if [ -L "$target" ]; then
+    backup_instruction_file "$target"
+    rm -f "$target"
+  elif [ -f "$target" ]; then
+    # An older install also copied the checkout's file here: same reason, the
+    # copy is replaced instead of being kept in front of the reference.
+    if cmp -s "$source" "$target"; then
+      backup_instruction_file "$target"
+      printf '%s\n' "$marker" >"$target"
+      info "reference '$source' from '$target' - done"
+      return 0
+    fi
+    backup_instruction_file "$target"
+  fi
+
+  # Append on a line of its own: the substitution is empty only when the file
+  # already ends with a newline, and gluing the reference onto the last line
+  # would keep it from being a reference at all.
+  if [ -s "$target" ] && [ -n "$(tail -c 1 "$target")" ]; then
+    printf '\n' >>"$target"
+  fi
+  printf '%s\n' "$marker" >>"$target"
   info "reference '$source' from '$target' - done"
 }
 
