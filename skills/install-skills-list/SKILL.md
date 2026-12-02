@@ -9,7 +9,7 @@ metadata:
 
 ## Terminal & TUI
 
-- [tui-master](https://github.com/josiahsiegel/claude-plugin-marketplace/tree/main/plugins/tui-master/) — 插件，按其 `skills/` 下的子 skill 安装
+- [tui-master](https://github.com/josiahsiegel/claude-plugin-marketplace/tree/main/plugins/tui-master/) 项目中 `skills/` 下的所有子 skills
 
 ## JavaScript Engine & Runtime
 
@@ -18,6 +18,7 @@ metadata:
 ## Rust
 
 - [rust-async-patterns](https://github.com/wshobson/agents/tree/main/plugins/systems-programming/skills/rust-async-patterns/)
+- [rust-skills](https://github.com/actionbook/rust-skills) 项目中 `skills/` 下的所有子 skills
 
 ## Programming & Development
 
