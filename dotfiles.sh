@@ -102,6 +102,9 @@ if [ -f "$HOME/.deno/env" ]; then
   . "$HOME/.deno/env"
 fi
 
+# node
+export NODE_USE_ENV_PROXY=1
+
 # bun
 if [ -d "$HOME/.bun/bin" ]; then
   export PATH="$PATH:$HOME/.bun/bin"

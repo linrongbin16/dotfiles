@@ -35,6 +35,9 @@ AddPathEntry "$env:USERPROFILE\.cargo\bin"
 $env:GOPATH = "$env:USERPROFILE\go"
 AddPathEntry (Join-Path $env:GOPATH 'bin')
 
+# node
+$env:NODE_USE_ENV_PROXY = "1"
+
 # bob-nvim
 AddPathEntry "$env:LOCALAPPDATA\bob\nvim-bin"
 
