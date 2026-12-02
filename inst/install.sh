@@ -150,18 +150,26 @@ ghostty_configs() {
   touch "$HOME/.config/ghostty/ghostty-custom"
 }
 
-# Directory each agent reads its skills from. `dsh` honours `DSH_HOME`, the
-# same way the dsh CLI does; the other two have no such override.
-skills_dir() {
+# Home of each agent (`~/.dsh`, `~/.codex`, `~/.claude`): the directory that
+# holds its skills and its instruction file. `dsh` honours `DSH_HOME`, the same
+# way the dsh CLI does; the other two have no such override.
+agent_home() {
   case "$1" in
-  dsh) printf '%s' "${DSH_HOME:-$HOME/.dsh}/skills" ;;
-  codex) printf '%s' "$HOME/.codex/skills" ;;
-  claude) printf '%s' "$HOME/.claude/skills" ;;
+  dsh) printf '%s' "${DSH_HOME:-$HOME/.dsh}" ;;
+  codex) printf '%s' "$HOME/.codex" ;;
+  claude) printf '%s' "$HOME/.claude" ;;
   *)
     info "unknown agent '$1'"
     return 1
     ;;
   esac
+}
+
+# Directory each agent reads its skills from.
+skills_dir() {
+  local home
+  home="$(agent_home "$1")" || return 1
+  printf '%s/skills' "$home"
 }
 
 # Which agents get which skill. A skill nobody is assigned to is skipped rather
@@ -179,11 +187,43 @@ skills_agents() {
   esac
 }
 
+# Link each agent's instruction file (`<agent>/AGENTS.md` in this checkout) into
+# the agent's home, so the file the agent reads is the one maintained here.
+agents_md() {
+  local agent source target_dir target
+
+  for agent in dsh codex claude; do
+    source="$DOTFILES_HOME/$agent/AGENTS.md"
+    if [ ! -f "$source" ]; then
+      info "'$source' is not a file, skip..."
+      continue
+    fi
+
+    target_dir="$(agent_home "$agent")"
+    target="$target_dir/AGENTS.md"
+    mkdir -p "$target_dir"
+
+    # Same rule as the skill links: drop whatever is there (a copy from an older
+    # install, or a stale link) so the new link wins, and never touch the file it
+    # points at.
+    if [ -e "$target" ] || [ -L "$target" ]; then
+      rm -rf "$target"
+    fi
+
+    ln -s "$source" "$target"
+    info "link '$source' to '$target' - done"
+  done
+}
+
 # Link the skills in `skills/` into every agent's skill directory. A link keeps
 # every agent reading this checkout, so editing a skill here takes effect without
 # reinstalling, and an updated skill never leaves a stale copy behind.
 agents() {
   local source_dir="$DOTFILES_HOME/skills"
+
+  # Independent of the skills below: the instruction file is worth linking even
+  # when this checkout has no skills directory.
+  agents_md
 
   if [ ! -d "$source_dir" ]; then
     info "'$source_dir' is not a directory, skip..."
