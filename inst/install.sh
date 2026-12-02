@@ -179,7 +179,9 @@ skills_agents() {
   esac
 }
 
-# Install the skills in `skills/` into every agent's skill directory.
+# Link the skills in `skills/` into every agent's skill directory. A link keeps
+# every agent reading this checkout, so editing a skill here takes effect without
+# reinstalling, and an updated skill never leaves a stale copy behind.
 skills() {
   local source_dir="$DOTFILES_HOME/skills"
 
@@ -208,15 +210,15 @@ skills() {
       target="$target_dir/$name"
       mkdir -p "$target_dir"
 
-      # Clear whatever is already there (an older copy, or a link from an older
-      # install) so the checkout is what lands. `rm -rf` on a link removes the
-      # link itself, not the directory it points at.
+      # Clear whatever is already there (a copy from an older install, or a stale
+      # link) so the new link always wins. `rm -rf` on a link removes the link
+      # itself, not the directory it points at, so the checkout is never touched.
       if [ -e "$target" ] || [ -L "$target" ]; then
         rm -rf "$target"
       fi
 
-      cp -rf "$skill" "$target"
-      info "copy '$skill' to '$target' - done"
+      ln -s "$skill" "$target"
+      info "link '$skill' to '$target' - done"
     done 3<<<"$agents"
   done 4<<EOF
 $(find "$source_dir" -mindepth 1 -maxdepth 1 -type d)
