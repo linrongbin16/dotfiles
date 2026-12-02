@@ -155,7 +155,7 @@ ghostty_configs() {
 skills_dir() {
   case "$1" in
   dsh) printf '%s' "${DSH_HOME:-$HOME/.dsh}/skills" ;;
-  codex) printf '%s' "$HOME/.agents/skills" ;;
+  codex) printf '%s' "$HOME/.codex/skills" ;;
   claude) printf '%s' "$HOME/.claude/skills" ;;
   *)
     info "unknown agent '$1'"

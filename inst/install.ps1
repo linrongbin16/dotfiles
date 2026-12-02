@@ -840,7 +840,7 @@ function SkillsDir()
       return Join-Path $dshHome 'skills'
     }
     'codex'
-    { return Join-Path $env:USERPROFILE '.agents\skills' 
+    { return Join-Path $env:USERPROFILE '.codex\skills' 
     }
     'claude'
     { return Join-Path $env:USERPROFILE '.claude\skills' 
