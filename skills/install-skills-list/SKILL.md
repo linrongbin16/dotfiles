@@ -18,7 +18,7 @@ metadata:
 ## Rust
 
 - [rust-async-patterns](https://github.com/wshobson/agents/tree/main/plugins/systems-programming/skills/rust-async-patterns/)
-- [rust-skills](https://github.com/actionbook/rust-skills) 项目中 `skills/` 下的所有子 skills
+- [rust-skills](https://github.com/leonardomso/rust-skills)
 
 ## Programming & Development
 
