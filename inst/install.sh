@@ -187,20 +187,30 @@ skills_agents() {
   esac
 }
 
-# Link each agent's instruction file (`<agent>/AGENTS.md` in this checkout) into
-# the agent's home, so the file the agent reads is the one maintained here.
+# Instruction file each agent reads out of its own directory in this checkout.
+# Claude Code only looks for `CLAUDE.md`; DSH and Codex read `AGENTS.md`.
+agent_instruction_file() {
+  case "$1" in
+  claude) printf '%s' 'CLAUDE.md' ;;
+  *) printf '%s' 'AGENTS.md' ;;
+  esac
+}
+
+# Link each agent's instruction file into the agent's home, so the file the agent
+# reads is the one maintained here.
 agents_md() {
-  local agent source target_dir target
+  local agent name source target_dir target
 
   for agent in dsh codex claude; do
-    source="$DOTFILES_HOME/$agent/AGENTS.md"
+    name="$(agent_instruction_file "$agent")"
+    source="$DOTFILES_HOME/$agent/$name"
     if [ ! -f "$source" ]; then
       info "'$source' is not a file, skip..."
       continue
     fi
 
     target_dir="$(agent_home "$agent")"
-    target="$target_dir/AGENTS.md"
+    target="$target_dir/$name"
     mkdir -p "$target_dir"
 
     # Same rule as the skill links: drop whatever is there (a copy from an older
