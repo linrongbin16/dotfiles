@@ -182,7 +182,7 @@ skills_agents() {
 # Link the skills in `skills/` into every agent's skill directory. A link keeps
 # every agent reading this checkout, so editing a skill here takes effect without
 # reinstalling, and an updated skill never leaves a stale copy behind.
-skills() {
+agents() {
   local source_dir="$DOTFILES_HOME/skills"
 
   if [ ! -d "$source_dir" ]; then
@@ -252,7 +252,7 @@ main() {
   prompt_deps
   git_configs
   ghostty_configs
-  skills
+  agents
   profile_configs
   info "done"
 }
