@@ -196,8 +196,102 @@ agent_instruction_file() {
   esac
 }
 
-# Link each agent's instruction file into the agent's home, so the file the agent
-# reads is the one maintained here.
+# Keep the file that is about to be rewritten, under a timestamped name so one
+# change never overwrites the backup of an earlier one. A link from an older
+# install is backed up as the content it points at, not as the link.
+backup_instruction_file() {
+  local target="$1"
+  local backup
+
+  # Nothing worth keeping behind a dangling link.
+  if [ ! -e "$target" ]; then
+    return 0
+  fi
+
+  backup="$target.bak-$(date +%Y%m%d-%H%M%S)"
+  cp -p "$target" "$backup"
+  info "backup '$target' to '$backup' - done"
+}
+
+# Make `$2` a real file reading the checkout's `$1` through the `@` reference
+# that Claude Code and Codex expand on load. Local lines already in `$2` stay
+# below the reference, so the agent still gets them after the imported file.
+reference_instruction_file() {
+  local source="$1"
+  local target="$2"
+  local marker="@$source"
+  local tmp
+
+  mkdir -p "$(dirname "$target")"
+
+  # A link here is what the previous install style left behind: expanding it
+  # would load this checkout's file twice, so drop it (backed up) and start the
+  # file over.
+  if [ -L "$target" ]; then
+    if [ -e "$target" ] && cmp -s "$source" "$target"; then
+      backup_instruction_file "$target"
+      rm -f "$target"
+      printf '%s\n' "$marker" >"$target"
+      info "reference '$source' from '$target' - done"
+      return 0
+    fi
+    if [ -e "$target" ]; then
+      backup_instruction_file "$target"
+    fi
+    rm -f "$target"
+  elif [ -f "$target" ]; then
+    if [ "$(head -n 1 "$target")" = "$marker" ]; then
+      info "'$target' already references '$source', skip..."
+      return 0
+    fi
+    # An older install copied the file here: keeping that copy below the
+    # reference would load the same content twice.
+    backup_instruction_file "$target"
+    if cmp -s "$source" "$target"; then
+      printf '%s\n' "$marker" >"$target"
+      info "reference '$source' from '$target' - done"
+      return 0
+    fi
+    tmp="$(mktemp "$target.XXXXXX")"
+    {
+      printf '%s\n' "$marker"
+      cat "$target"
+    } >"$tmp"
+    chmod 644 "$tmp"
+    mv -f "$tmp" "$target"
+    info "reference '$source' from '$target' - done"
+    return 0
+  fi
+
+  printf '%s\n' "$marker" >"$target"
+  info "reference '$source' from '$target' - done"
+}
+
+# Copy the checkout's file over `$2`: `dsh` expands no `@` import, so its
+# instruction file has to carry the content itself.
+copy_instruction_file() {
+  local source="$1"
+  local target="$2"
+
+  if [ -L "$target" ]; then
+    backup_instruction_file "$target"
+    rm -f "$target"
+  elif [ -f "$target" ] && cmp -s "$source" "$target"; then
+    info "'$target' is up to date, skip..."
+    return 0
+  elif [ -e "$target" ]; then
+    backup_instruction_file "$target"
+  fi
+
+  cp -f "$source" "$target"
+  info "copy '$source' to '$target' - done"
+}
+
+# Install each agent's instruction file into the agent's home: a `@` reference
+# for `claude`/`codex`, a copy for `dsh` because DSH expands no import.
+#
+# Measured on Codex 0.172.0: its AGENTS.md `@` line is NOT expanded, so that
+# reference is currently inert there and the dsh-style copy is the fallback.
 agents_md() {
   local agent name source target_dir target
 
@@ -213,15 +307,10 @@ agents_md() {
     target="$target_dir/$name"
     mkdir -p "$target_dir"
 
-    # Same rule as the skill links: drop whatever is there (a copy from an older
-    # install, or a stale link) so the new link wins, and never touch the file it
-    # points at.
-    if [ -e "$target" ] || [ -L "$target" ]; then
-      rm -rf "$target"
-    fi
-
-    ln -s "$source" "$target"
-    info "link '$source' to '$target' - done"
+    case "$agent" in
+    dsh) copy_instruction_file "$source" "$target" ;;
+    *) reference_instruction_file "$source" "$target" ;;
+    esac
   done
 }
 
