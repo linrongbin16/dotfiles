@@ -717,17 +717,21 @@ function AddProfileSource([string]$path, [string]$line, [string]$newLine = "`r`n
 # and `Skills` walks a skill's agents from it.
 $script:SkillAgentNames = @('dsh', 'codex', 'claude')
 
-# Install the skills kept in `skills/` into every agent that should get it: one directory copy per
+# Install the skills kept in `skills/` into every agent that should get it: one directory link per
 # skill.
 #
-# Copy rather than link into the checkout: a skill directory travels through tools that rewrite files
-# in place (a formatter, an `npm install` into a skill, a run that caches something next to its
-# skill), and a link would let any of that write straight back into the repository. The trade-off is
-# that editing or pulling a skill takes effect on the next installer run.
+# Link rather than copy: the agent reads the checkout itself, so editing or pulling a skill takes
+# effect immediately instead of on the next installer run. The trade-off is that a tool rewriting
+# files in place (a formatter, an `npm install` into a skill, a run that caches something next to its
+# skill) writes straight back into the repository.
 #
-# Overwrite rather than compare: whatever is already at the target is deleted first, so the installed
-# copy is always exactly the checkout -- a file removed from a skill does not survive in the copy, and
-# a stale copy left by an earlier run is not skipped just because nobody remembers it.
+# A junction, not a symlink: creating a directory symlink needs administrator rights or developer
+# mode, while a junction is an ordinary reparse point the current user may create. Both are resolved
+# transparently by every file API the agents use.
+#
+# Replace rather than compare: whatever is already at the target is removed first, so a copy installed
+# by an older version of this script is gone and a link to a skill that has since been renamed does
+# not linger just because nobody remembers it.
 #
 # Every agent discovers a skill from its directory, so each top-level directory under `skills/` is one
 # skill; files such as `.gitkeep` are skipped.
@@ -759,7 +763,7 @@ function Skills()
 
     foreach ($agent in $agents)
     {
-      # Fail here, rather than copying a skill into a directory no agent reads.
+      # Fail here, rather than linking a skill into a directory no agent reads.
       if ($script:SkillAgentNames -notcontains $agent)
       {
         throw "skill '$($skill.Name)' is assigned to unknown agent '$agent'"
@@ -769,15 +773,15 @@ function Skills()
       New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
 
       $target = Join-Path $targetDir $skill.Name
-      if (Test-Path -LiteralPath $target)
-      {
-        RemoveItemNoFollow -path $target
-      }
+      # `Test-Path` follows a link and would miss a junction left dangling by a renamed checkout, so
+      # `RemoveItemNoFollow` -- which looks at the path itself and returns when nothing is there --
+      # is the whole check. A junction may not be created over an existing path.
+      RemoveItemNoFollow -path $target
 
-      # `Copy-Item` makes `$target` itself the copy when the destination does not exist, so no
-      # `New-Item` first: a pre-created directory would end up holding a second copy inside it.
-      Copy-Item -LiteralPath $skill.FullName -Destination $target -Recurse -Force
-      Info "copy '$($skill.FullName)' to '$target' - done"
+      # `-Value` is the existing directory the link points at, which a junction requires to be
+      # absolute: `FullName` is.
+      New-Item -ItemType Junction -Path $target -Value $skill.FullName | Out-Null
+      Info "link '$($skill.FullName)' to '$target' - done"
     }
   }
 }
