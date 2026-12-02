@@ -258,20 +258,18 @@ reference_instruction_file() {
   info "reference '$source' from '$target' - done"
 }
 
-# Copy the checkout's file over `$2`: `dsh` expands no `@` import, so its
-# instruction file has to carry the content itself.
+# Copy the checkout's file to `$2` only while nothing is there yet: `dsh`
+# expands no `@` import, so its instruction file has to carry the content
+# itself, but a file already at that path may be a local edit and outranks this
+# checkout. Nothing is overwritten, and no backup is needed for a file that is
+# never touched.
 copy_instruction_file() {
   local source="$1"
   local target="$2"
 
-  if [ -L "$target" ]; then
-    backup_instruction_file "$target"
-    rm -f "$target"
-  elif [ -f "$target" ] && cmp -s "$source" "$target"; then
-    info "'$target' is up to date, skip..."
+  if [ -e "$target" ] || [ -L "$target" ]; then
+    info "'$target' already exists, skip..."
     return 0
-  elif [ -e "$target" ]; then
-    backup_instruction_file "$target"
   fi
 
   cp -f "$source" "$target"
