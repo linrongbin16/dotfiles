@@ -48,8 +48,10 @@ file: 规格装的是本地 tarball（上游只发 GitHub Release 的 tgz 时用
 原样转发，不会去 registry 找同名包，也不会写入 minimumReleaseAgeExclude。它只
 检查本地规格指向的路径是否存在。
 
-在 WSL 下，四个 connector 插件需要 Windows 客户端中的凭据；见 skill 的
-“四个 connector 插件的凭据前提”一节。本安装器只更新包，不验证这些凭据。`;
+在 WSL 下，维度一的凭据型插件要从 Windows 侧的桌面客户端读凭据；见 skill 的 1.9。
+其中 dsh-connect-workbuddy 自带 WSL 宿主发现（认 WSL_DISTRO_NAME / WSL_INTEROP），
+systemd 用户服务需在 unit 里补 Environment=WSL_DISTRO_NAME=<发行版名>，见 3.3。
+本安装器只更新包，不验证这些凭据。`;
 
 // Bundles that make up the profile itself, plus the TUI's auto-inserted bundle.
 // They are updated by DSH/dsh-tui, never as a regular plugin.

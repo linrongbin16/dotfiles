@@ -244,6 +244,10 @@ WINHOME="$(wslpath "$(cmd.exe /c echo %USERPROFILE% 2>/dev/null | tr -d '\r')")"
 - 客户端若用**命名管道 / IPC broker** 提供凭据，WSL 一律不可达——插件回落到读文件
   是设计好的降级路径，不是故障。回落到文件要求该目录**可写**（自续期要写回），
   动手前 `test -w <dir>` 确认。
+- 有的包（如 `dsh-connect-workbuddy`）**内置 WSL 宿主发现**：只认进程环境里
+  的 `WSL_DISTRO_NAME` / `WSL_INTEROP`，自己从 `/proc/mounts` 推盘符再去 Windows 侧找凭据
+  与可执行文件。这种包**不要**再钉覆盖项，改成确认标记变量真的进了宿主进程（做法见 3.3）；
+  覆盖项只在自动发现失败时当逃生口。
 - 包若在 `package.json` 里声明 `os: ["win32"]`，它多半也硬编码了 C: 盘路径：非 win32
   时直接返回「未登录」，且不报错。这类包装进 WSL profile 仍可用，前提是把
   `/mnt/c/...` 那个实时目录喂给它的 configRoot 覆盖项；`dsh plugin add` 不会因 os
@@ -327,6 +331,10 @@ Windows 里——两边 `$HOME` 不是一回事，插件默认去 Linux 的 `$HO
 跨插件前提：凭据只能读实时路径，**不要复制到 Linux `$HOME`**（会过期；部分加密字段还要
 Windows 侧可执行文件才能解）。
 
+例外：`dsh-connect-workbuddy` 能自己发现 WSL 宿主（判据是 `WSL_DISTRO_NAME` /
+`WSL_INTEROP`，见 3.3）。这类包先确认宿主进程里有没有这两个标记变量，再决定要不要钉
+覆盖项——钉了也不报错，但会把「自动发现坏了」这件事盖住。
+
 ### 2.3 维度二：profile 适配（只装 `web` / `desktop`）
 
 这 4 个是**面板型插件**，主功能就是 web 前端上的视图（侧边栏、页面、设置项）。`dsh-tui`
@@ -379,7 +387,7 @@ web client bundle，按同一原则处理。
 | --- | --- | --- | --- | --- |
 | `@dmh2002/dsh-connect-qoder` | ✓ Qoder | — | — | registry `latest` |
 | `dsh-connect-trae` | ✓ Trae | — | — | registry `latest` |
-| `dsh-connect-workbuddy` | ✓ WorkBuddy | — | — | registry `latest` |
+| `dsh-connect-workbuddy` | ✓ WorkBuddy | — | — | registry `latest`（自带 WSL 宿主发现） |
 | `dsh-connect-minimaxcode` | ✓ MiniMax Code | — | — | registry `latest` |
 | `dsh-connect-loomy` | ✓ Loomy | — | —（声明 win32，WSL 可用） | `file:` 离线 tgz |
 | `dsh-better-sidebar` | — | 仅 web / desktop | — | registry `latest` |
@@ -405,7 +413,8 @@ web client bundle，按同一原则处理。
 每个子章节按「形态 → 安装 → 注意 → 验证」写。通用命令（验证、重启）见第一节，通用坑
 见 1.10。按第二节的维度索引：
 
-- **维度一（免费积分）**：3.1–3.5、3.8、3.13——凭据背景见 1.9，WSL 下每个都有额外配置。
+- **维度一（免费积分）**：3.1–3.5、3.8、3.13——凭据背景见 1.9，WSL 下多数要额外钉路径
+  （`dsh-connect-workbuddy` 例外：自带宿主发现，只需喂 `WSL_DISTRO_NAME`，见 3.3）。
 - **维度二（只装 web / desktop）**：3.7、3.10、3.12、3.14。
 - **维度三（只装 Windows）**：3.6。
 - 三个维度都没命中：3.9、3.11。
@@ -429,10 +438,35 @@ web client bundle，按同一原则处理。
 
 ### 3.3 `dsh-connect-workbuddy`
 
-- **形态**：registry 包，`engines.node` 同上，注册 `dsh-connect-workbuddy`，带 bin。
+- **形态**：registry 包，`engines.node` 要求 `^22.19.0 || >=24.0.0`，注册
+  `dsh-connect-workbuddy`，带命令行 `lib/bin.js`（`doctor` / `status` / `logout`，
+  前两个支持 `--json`，输出里不含凭据本身）。
 - **安装**：`dsh plugin --profile <profile> add dsh-connect-workbuddy@latest`
-- **注意**：同 3.1 的凭据前提；Windows 侧客户端未登录时安装阶段不报错。
-- **验证**：条目存在 + 真发一条请求。
+- **注意**：
+  - **内置 WSL 宿主发现**：判定只看进程环境里的 `WSL_DISTRO_NAME` / `WSL_INTEROP`
+    （任一非空即 WSL），盘符与挂载点从 `/proc/mounts` 的 drvfs 条目解，凭据目录、桌面端
+    exe、SDK 目录都从 Windows 侧找，worker 用桌面端 exe 当 Windows Node 运行时。WSL 下
+    因此**不需要** `WORKBUDDY_AUTH_FILE` / `WORKBUDDY_APP_EXECUTABLE` / `WSLENV` 三个
+    覆盖项——它们只是显式逃生口，优先级最高。
+  - **服务型启动要手动喂标记变量**：systemd 用户服务（`dsh-web.service` 这类）不继承登录
+    shell 的环境，`$WSL_DISTRO_NAME` 为空 → 插件退化成 native，回头找 Linux `$HOME` 下的
+    路径，卡片只显示「未登录」。在 unit 里加一行：
+    `Environment=WSL_DISTRO_NAME=<发行版名>`。名字别猜，用 `wsl.exe -l -q`（输出带 NUL，
+    要 `tr -d '\0\r'`）或注册表
+    `HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss` 查；本机实测是
+    `Ubuntu-26.04`，不是 `Ubuntu`。`WSL_INTEROP` 是每个会话的 interop socket 路径，
+    **不能**硬编码。
+  - `doctor` 的 `Encrypted-credential support` 只在**真推出密钥**时才报 `available`。
+    服务进程没有 `WSL_INTEROP`，interop 起不来，WSL 下常见 `unavailable`——这是判据，
+    不是未登录：凭据此时走 `~/.dsh/workbuddy-vault/` 的明文副本，账号照样读得到。
+  - Windows 侧是**版本化布局**：根目录 `WorkBuddy.exe` 只是约 0.5 MB 的引导器，
+    Electron 真身在 `versions\<ver>\WorkBuddy-app.exe`。别把引导器路径写进
+    `WORKBUDDY_APP_EXECUTABLE`，否则 doctor 会报 available 但账号读不出来。exe 装在
+    非默认目录时，先看默认布局 / 卸载注册表能否发现，再回填覆盖项。
+- **验证**：`--dump-config` 里有 `- id: dsh-connect-workbuddy`；
+  `node <profile-dir>/node_modules/dsh-connect-workbuddy/lib/bin.js doctor` 看到
+  `Desktop auth file: present` 与 `CN (domestic) accounts: N`；再发一条真实请求。
+  注意 doctor 验的是**磁盘上的新包**，宿主没重启时卡片跑的还是旧代码。
 
 ### 3.4 `dsh-connect-minimaxcode`
 

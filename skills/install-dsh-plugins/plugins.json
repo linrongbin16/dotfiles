@@ -2,12 +2,16 @@
   "plugins": [
     { "name": "@dmh2002/dsh-connect-qoder", "spec": "latest" },
     { "name": "dsh-connect-trae", "spec": "latest" },
-    { "name": "dsh-connect-workbuddy", "spec": "latest" },
+    {
+      "name": "dsh-connect-workbuddy",
+      "spec": "latest",
+      "note": "自带 WSL 宿主发现（只认 WSL_DISTRO_NAME / WSL_INTEROP）；systemd 用户服务不继承登录 shell 环境，要在 unit 里加 Environment=WSL_DISTRO_NAME=<发行版名>，否则退化成 native 去 Linux $HOME 下找。逃生口是 WORKBUDDY_AUTH_FILE / WORKBUDDY_APP_EXECUTABLE（Windows 侧根目录 exe 只是引导器，真身在 versions\\<ver>\\WorkBuddy-app.exe），见 SKILL.md 3.3"
+    },
     { "name": "dsh-connect-minimaxcode", "spec": "latest" },
     {
       "name": "dsh-connect-loomy",
       "spec": "file:${PROFILE_DIR}/plugins/dsh-connect-loomy-0.1.2.tgz",
-      "note": "不在 npm 上、只发 Release 的 tgz：下载后放进 profile 的 plugins/ 再装。声明 os:win32，非 win32 下按 SKILL.md 第八节喂 configRoot"
+      "note": "不在 npm 上、只发 Release 的 tgz：下载后放进 profile 的 plugins/ 再装。声明 os:win32，非 win32 下按 SKILL.md 3.5 喂 configRoot"
     },
     { "name": "dsh-better-sidebar", "spec": "latest" },
     {
