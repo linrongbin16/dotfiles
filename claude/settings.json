@@ -16,14 +16,10 @@
     ],
     "deny": [],
     "ask": [
-      "Bash(rm:*)",
       "Bash(sudo:*)",
       "Bash(chmod:*)",
       "Bash(chown:*)",
-      "Edit(~/.ssh/**)",
-      "Edit(~/.claude/**)",
-      "Edit(~/.zshrc)",
-      "Edit(~/.bashrc)"
+      "Edit(~/.ssh/**)"
     ],
     "defaultMode": "default"
   },
