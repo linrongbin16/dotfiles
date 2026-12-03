@@ -35,5 +35,9 @@
       "effortLevel": "xhigh"
     }
   },
+  "statusLine": {
+    "type": "command",
+    "command": "bash $HOME/.claude/statusline.sh"
+  },
   "theme": "auto"
 }
