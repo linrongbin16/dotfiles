@@ -2,26 +2,29 @@
 name: install-skills-list
 description: 安装/更新的 skills 清单
 metadata:
-  version: "0.1"
+  version: "0.2"
 ---
 
 # 安装或更新 skills 清单
 
+安装位置：各 agent 的 skills 目录（`~/.dsh/skills`、`~/.claude/skills`、`~/.codex/skills`）。
+默认只安装条目链接所指向的单个 skill；仅在条目明确标注「全部子 skills」时，才安装该目录下的每个子 skill。
+
 ## Terminal & TUI
 
-- [tui-master](https://github.com/josiahsiegel/claude-plugin-marketplace/tree/main/plugins/tui-master/) 项目中 `skills/` 下的所有子 skills
+- [tui-master](https://github.com/josiahsiegel/claude-plugin-marketplace/tree/main/plugins/tui-master/)：这是插件，安装其 `skills/` 下的全部子 skills（不要只装其中一个）
 
 ## JavaScript Engine & Runtime
 
-- [nodejs-core](https://github.com/mcollina/skills/tree/main/skills/nodejs-core/)
+- [nodejs-core](https://github.com/mcollina/skills/tree/main/skills/nodejs-core/)：仅安装 `nodejs-core` 这一个子 skill，不要整仓安装
 
 ## Rust
 
-- [rust-async-patterns](https://github.com/wshobson/agents/tree/main/plugins/systems-programming/skills/rust-async-patterns/)
-- [rust-skills](https://github.com/leonardomso/rust-skills)
+- [rust-async-patterns](https://github.com/wshobson/agents/tree/main/plugins/systems-programming/skills/rust-async-patterns/)：仅安装 `rust-async-patterns` 这一个子 skill，不要整仓安装
+- [rust-skills](https://github.com/leonardomso/rust-skills)：整个仓库即一个 skill（`SKILL.md` 位于根目录）
 
 ## Programming & Development
 
-- [code-simplification](https://github.com/addyosmani/agent-skills/tree/main/skills/code-simplification/)
-- [code-review-and-quality](https://github.com/addyosmani/agent-skills/tree/main/skills/code-review-and-quality/)
-- [performance-optimization](https://github.com/addyosmani/agent-skills/tree/main/skills/performance-optimization/)
+- [code-simplification](https://github.com/addyosmani/agent-skills/tree/main/skills/code-simplification/)：仅安装 `code-simplification` 这一个子 skill，不要整仓安装
+- [code-review-and-quality](https://github.com/addyosmani/agent-skills/tree/main/skills/code-review-and-quality/)：仅安装 `code-review-and-quality` 这一个子 skill，不要整仓安装
+- [performance-optimization](https://github.com/addyosmani/agent-skills/tree/main/skills/performance-optimization/)：仅安装 `performance-optimization` 这一个子 skill，不要整仓安装

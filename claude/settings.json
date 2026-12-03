@@ -1,6 +1,6 @@
 {
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "env": {
-    "DISABLE_AUTO_COMPACT": "1",
     "CLAUDE_CODE_SUBAGENT_MODEL": "inherit"
   },
   "permissions": {
@@ -19,18 +19,21 @@
       "Bash(sudo:*)",
       "Bash(chmod:*)",
       "Bash(chown:*)",
-      "Bash(curl:*)",
-      "Bash(wget:*)",
-      "Bash(git push:*)",
       "Edit(~/.ssh/**)",
       "Edit(~/.claude/**)",
       "Edit(~/.zshrc)",
       "Edit(~/.bashrc)"
     ],
-    "defaultMode": "auto"
+    "defaultMode": "default"
   },
-  "sandbox": {
-    "enabled": false
+  "model": "sonnet",
+  "modelSettings": {
+    "claude-opus-5-5": {
+      "effortLevel": "xhigh"
+    },
+    "claude-sonnet-5-5": {
+      "effortLevel": "xhigh"
+    }
   },
   "theme": "auto"
 }
