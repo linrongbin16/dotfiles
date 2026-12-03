@@ -404,9 +404,6 @@ web client bundle，按同一原则处理。
 
 - `dsh-bash-native` 在非 Windows 的机器上不会装：清单里的 `os: ["windows"]` 会让脚本
   `skip` 它（见 2.4）。
-- `dsh-rtk-workbench` 实装在 `web` profile 里，但**不在清单中**：要么按 1.4 定好装法补进
-  `plugins.json`（并补第三节子章节），要么把它从 profile 摘掉。别留「清单说不清它从哪
-  来」的状态。
 
 ## 三、安装细节
 
