@@ -10,6 +10,10 @@ metadata:
 安装位置：各 agent 的 skills 目录（`~/.dsh/skills`、`~/.claude/skills`、`~/.codex/skills`）。
 默认只安装条目链接所指向的单个 skill；仅在条目明确标注「全部子 skills」时，才安装该目录下的每个子 skill。
 
+## Documentation
+
+- [find-docs](https://github.com/upstash/context7/blob/master/skills/find-docs/): 仅安装 `find-docs` 这一个子 skill，不要整个仓库安装
+
 ## Terminal & TUI
 
 - [tui-master](https://github.com/josiahsiegel/claude-plugin-marketplace/tree/main/plugins/tui-master/)：这是插件，安装其 `skills/` 下的全部子 skills（不要只装其中一个）
