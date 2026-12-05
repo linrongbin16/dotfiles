@@ -1,9 +1,28 @@
+model = "gpt-6.2-sol"
+# model_provider = "dummy"
+model_reasoning_effort = "high"
+
 approval_policy = "on-request"
 approvals_reviewer = "user"
-sandbox_mode = "danger-full-access"
+sandbox_mode = "workspace-write"
 
 [shell_environment_policy]
 inherit = "all"
 
+[model_providers.dummy]
+name = "Jiji"
+base_url = "https://dummy.com/v1"
+experimental_bearer_token = "sk-dummy"
+wire_api = "responses"
+
 [tui]
 animations = false
+screen_reader_detection_done = true
+status_line = [
+  "model-with-reasoning",
+  "git-branch",
+  "context-used",
+  "current-dir",
+  "permissions",
+]
+status_line_use_colors = true
