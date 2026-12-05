@@ -26,6 +26,7 @@ metadata:
 
 - [rust-async-patterns](https://github.com/wshobson/agents/tree/main/plugins/systems-programming/skills/rust-async-patterns/)：仅安装 `rust-async-patterns` 这一个子 skill，不要整仓安装
 - [rust-skills](https://github.com/leonardomso/rust-skills)：整个仓库即一个 skill（`SKILL.md` 位于根目录）
+- [BeautifulRust](https://github.com/morganlinton/BeautifulRust): 这是插件，安装其 `skills` 下的全部子 skills（不要只装其中一个）
 
 ## Programming & Development
 
