@@ -19,7 +19,6 @@
       "spec": "latest",
       "note": "registry 包；只适合 web / desktop profile（面板型插件，见 SKILL.md 第二节 2.3）。better-sidebar 的 Tasks / 后台任务 / 会话头部三处 Context 跳转依赖它，两个一起装才有入口"
     },
-    { "name": "dsh-bash-native", "spec": "latest", "os": ["windows"] },
     {
       "name": "dsh-codearts",
       "spec": "latest",

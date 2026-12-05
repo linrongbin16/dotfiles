@@ -271,7 +271,7 @@ WINHOME="$(wslpath "$(cmd.exe /c echo %USERPROFILE% 2>/dev/null | tr -d '\r')")"
 | `link:` 装上了但宿主报模块缺失 / 卡片不出 | clone 没构建，或构建前就 add 了。进 clone `pnpm install && pnpm build`，确认 `lib/` 有产物，重启 |
 | `link:` 插件更新后丢失 | 链接目标被移动/删了。用 `add <pkg>@link:<path>` 手动恢复 |
 | 安装时整批中止在某一个包 | 临时从清单里摘掉它，其余照装，单独处理这个 |
-| 宿主启动即崩，报 `required plugins did not activate` | profile 里混进了 `@deepseek-ai/dsh-*` 副本，静态 import 绑到了混搭版本。先按 3.7 的 `check-profile-host-tree` 脚本确认，再清理副本重装 |
+| 宿主启动即崩，报 `required plugins did not activate` | profile 里混进了 `@deepseek-ai/dsh-*` 副本，静态 import 绑到了混搭版本。先按 3.6 的 `check-profile-host-tree` 脚本确认，再清理副本重装 |
 
 ### 1.11 约束
 
@@ -282,28 +282,26 @@ WINHOME="$(wslpath "$(cmd.exe /c echo %USERPROFILE% 2>/dev/null | tr -d '\r')")"
   会话里更新对应插件要预期重启。
 - 要钉死版本时别走脚本（脚本会把 registry 包推到最新兼容版），直接
   `dsh plugin add <pkg>@<version>`。
-- 第二节的三个维度都要先满足：维度一（免费积分插件）装完必须配凭据（1.9 / 2.2）；
-  维度二的 4 个面板型插件**不要装进 `dsh-tui`**（2.3）；维度三的 `dsh-bash-native`
-  只在 Windows 装（2.4）。
+- 第二节的两个维度都要先满足：维度一（免费积分插件）装完必须配凭据（1.9 / 2.2）；
+  维度二的 4 个面板型插件**不要装进 `dsh-tui`**（2.3）。
 - 以下属于 profile 基础设施，不按插件处理：`@deepseek-ai/dsh-base`、
   `@deepseek-ai/dsh-web-app`、`@deepseek-harness-tui/dsh-tui`、
   `dsh-working-activity`（TUI patch 会自动插入它，单独添加可能重复 bundle 行）。
 
 ## 二、插件清单
 
-清单里 14 个插件按**三个维度**划分。维度之间正交，一个插件可以同时命中多个；每命中一个
+清单里 13 个插件按**两个维度**划分。维度之间正交，一个插件可以同时命中多个；每命中一个
 维度，就多一条必须先满足的规则。
 
-### 2.1 三个维度
+### 2.1 两个维度
 
 | 维度 | 判据 | 命中者 | 命中后的规则 |
 | --- | --- | --- | --- |
 | 一、免费积分 | 靠 agent 平台客户端的凭据 / token 直接吃平台积分与模型 | 7 个（2.2） | 必须先配好凭据；WSL 下要额外钉路径（1.9） |
 | 二、profile 适配 | 产出只有 web 前端面板 | 4 个（2.3） | 只装 `web` / `desktop`，**不装 `dsh-tui`** |
-| 三、OS 适配 | 只能在某个操作系统上跑 | 1 个（2.4） | 其它系统**不装** |
 
-三个维度都没命中的有 2 个：`@liustack/modlens`、`dsh-free-search`
-（普通 registry / `link:` 包，装法见 3.9 / 3.11）。
+两个维度都没命中的有 2 个：`@liustack/modlens`、`dsh-free-search`
+（普通 registry / `link:` 包，装法见 3.8 / 3.10）。
 
 ### 2.2 维度一：免费积分插件（凭据型）
 
@@ -318,8 +316,8 @@ WINHOME="$(wslpath "$(cmd.exe /c echo %USERPROFILE% 2>/dev/null | tr -d '\r')")"
 | `dsh-connect-workbuddy` | WorkBuddy | `dsh-connect-workbuddy` | 3.3 |
 | `dsh-connect-minimaxcode` | MiniMax Code | `llm-minimaxcode` | 3.4 |
 | `dsh-connect-loomy` | Loomy | `dsh-connect-loomy` | 3.5 |
-| `dsh-codearts` | CodeArts | `llm-codearts` | 3.8 |
-| `dsh-scnet-connect` | SCNet | `scnet-connect` | 3.13 |
+| `dsh-codearts` | CodeArts | `llm-codearts` | 3.7 |
+| `dsh-scnet-connect` | SCNet | `scnet-connect` | 3.12 |
 
 **WSL 是这一维度的主要坑**：dsh 和当前 profile 装在 WSL 的 Linux 里，agent 客户端却装在
 Windows 里——两边 `$HOME` 不是一回事，插件默认去 Linux 的 `$HOME` 找凭据，找不到就只
@@ -366,55 +364,36 @@ node -p "JSON.stringify(require('./package.json').dsh?.client?.inject ?? [])"  #
 这五个**，别直接 `--profile tui --apply` 整份清单照装。`headless` profile 同样不加载
 web client bundle，按同一原则处理。
 
-### 2.4 维度三：OS 适配（只装 Windows）
-
-| 插件 | 声明 | 规则 |
-| --- | --- | --- |
-| `dsh-bash-native` | `os: ["windows"]` | 只在 Windows 装；Linux / macOS **不装** |
-
-- 清单里靠 `os: ["windows"]` 让脚本自动 `skip` 其它平台，这是设计行为，不是失败。
-- 非 Windows 上手工装没有意义（它提供的是 Windows native shell 通路），还白占一条 loader
-  条目。
-- 反例：`dsh-connect-loomy`（3.5）虽然也声明 `os: ["win32"]`，但它属于维度一——WSL 里
-  喂好 configRoot 就能用，所以**不按这一维度排除**。
-
-### 2.5 全量一览（带三个维度）
+### 2.4 全量一览（带两个维度）
 
 顺序即安装顺序，与 `plugins.json` 一致。**聚合 / 面板型包排在消费它们的插件之前**——插件
 自带的 patch 行只能看到它前面的条目。
 
-| 插件 | 维度一 免费积分 | 维度二 profile | 维度三 OS | 装法 |
-| --- | --- | --- | --- | --- |
-| `@dmh2002/dsh-connect-qoder` | ✓ Qoder | — | — | registry `latest` |
-| `dsh-connect-trae` | ✓ Trae | — | — | registry `latest` |
-| `dsh-connect-workbuddy` | ✓ WorkBuddy | — | — | registry `latest`（自带 WSL 宿主发现） |
-| `dsh-connect-minimaxcode` | ✓ MiniMax Code | — | — | registry `latest` |
-| `dsh-connect-loomy` | ✓ Loomy | — | —（声明 win32，WSL 可用） | `file:` 离线 tgz |
-| `dsh-better-sidebar` | — | 仅 web / desktop | — | registry `latest` |
-| `dsh-context` | — | 仅 web / desktop | — | registry `latest` |
-| `dsh-bash-native` | — | — | 仅 Windows | registry `latest`（其它平台 skip） |
-| `dsh-codearts` | ✓ CodeArts | — | — | registry `latest` |
-| `@liustack/modlens` | — | — | — | registry `latest` |
-| `dsh-free-search` | — | — | — | `link:` 本地 clone |
-| `dsh-model-master` | — | 仅 web / desktop | — | registry `latest` |
-| `dsh-scnet-connect` | ✓ SCNet | — | — | registry `latest` |
-| `dsh-session-manager` | — | 仅 web / desktop | — | registry `latest` |
-
-### 2.6 与本机实装的差异
-
-- `dsh-bash-native` 在非 Windows 的机器上不会装：清单里的 `os: ["windows"]` 会让脚本
-  `skip` 它（见 2.4）。
+| 插件 | 维度一 免费积分 | 维度二 profile | 装法 |
+| --- | --- | --- | --- |
+| `@dmh2002/dsh-connect-qoder` | ✓ Qoder | — | registry `latest` |
+| `dsh-connect-trae` | ✓ Trae | — | registry `latest` |
+| `dsh-connect-workbuddy` | ✓ WorkBuddy | — | registry `latest`（自带 WSL 宿主发现） |
+| `dsh-connect-minimaxcode` | ✓ MiniMax Code | — | registry `latest` |
+| `dsh-connect-loomy` | ✓ Loomy | — | `file:` 离线 tgz（声明 win32，WSL 可用） |
+| `dsh-better-sidebar` | — | 仅 web / desktop | registry `latest` |
+| `dsh-context` | — | 仅 web / desktop | registry `latest` |
+| `dsh-codearts` | ✓ CodeArts | — | registry `latest` |
+| `@liustack/modlens` | — | — | registry `latest` |
+| `dsh-free-search` | — | — | `link:` 本地 clone |
+| `dsh-model-master` | — | 仅 web / desktop | registry `latest` |
+| `dsh-scnet-connect` | ✓ SCNet | — | registry `latest` |
+| `dsh-session-manager` | — | 仅 web / desktop | registry `latest` |
 
 ## 三、安装细节
 
 每个子章节按「形态 → 安装 → 注意 → 验证」写。通用命令（验证、重启）见第一节，通用坑
 见 1.10。按第二节的维度索引：
 
-- **维度一（免费积分）**：3.1–3.5、3.8、3.13——凭据背景见 1.9，WSL 下多数要额外钉路径
+- **维度一（免费积分）**：3.1–3.5、3.7、3.12——凭据背景见 1.9，WSL 下多数要额外钉路径
   （`dsh-connect-workbuddy` 例外：自带宿主发现，只需喂 `WSL_DISTRO_NAME`，见 3.3）。
-- **维度二（只装 web / desktop）**：3.7、3.10、3.12、3.14。
-- **维度三（只装 Windows）**：3.6。
-- 三个维度都没命中：3.9、3.11。
+- **维度二（只装 web / desktop）**：3.6、3.9、3.11、3.13。
+- 两个维度都没命中：3.8、3.10。
 
 ### 3.1 `@dmh2002/dsh-connect-qoder`
 
@@ -504,16 +483,7 @@ dsh plugin --profile <profile> add "$PROFILE_DIR/plugins/dsh-connect-loomy-<vers
     当验收。
 - **验证**：`- id: dsh-connect-loomy`；跑一次 `dsh-connect-loomy-doctor`；再发一条请求。
 
-### 3.6 `dsh-bash-native`
-
-- **形态**：registry 包，清单里带 `os: ["windows"]`，只在 Windows 装。
-- **安装**：`dsh plugin --profile <profile> add dsh-bash-native@latest`（仅 Windows）
-- **注意**：清单驱动时其它平台会自动 `skip`，这是设计行为，不要为此改清单；非 Windows
-  上手工装没有意义（它提供的是 native shell 通路）。
-- **验证**：Windows 上 `--dump-config` 有对应条目；除 `tool-bash` 外出现 native shell
-  相关工具。
-
-### 3.7 `dsh-better-sidebar`
+### 3.6 `dsh-better-sidebar`
 
 - **形态**：registry 包，**聚合型 UI 包**：自绘右栏 + 底部工作台，注册 `better-sidebar`
   条目，自带 `cordis.patch.yml` 做 insert；另有 `sidebar_open` 工具。
@@ -532,7 +502,7 @@ dsh plugin --profile <profile> add "$PROFILE_DIR/plugins/dsh-connect-loomy-<vers
 - **验证**：`- id: better-sidebar` 在 `--dump-config` 里；硬刷新后右栏与底部工作台都在，
   且只有一份。
 
-### 3.8 `dsh-codearts`
+### 3.7 `dsh-codearts`
 
 - **形态**：registry 包，注册 `llm-codearts` provider（服务端为主，UI 是附属物）。
 - **安装**：`dsh plugin --profile <profile> add dsh-codearts@latest`
@@ -542,7 +512,7 @@ dsh plugin --profile <profile> add "$PROFILE_DIR/plugins/dsh-connect-loomy-<vers
     再重跑。
 - **验证**：`- id: llm-codearts` 在 `--dump-config` 里；发一条真实模型请求能出 token。
 
-### 3.9 `@liustack/modlens`
+### 3.8 `@liustack/modlens`
 
 - **形态**：registry 包，`engines.node >=22.19`，注册 `modlens` 条目，带 `modlens`
   命令行；包内自带一个 skill（`skills/modlens`），装好后 skill 目录会出现指向
@@ -552,7 +522,7 @@ dsh plugin --profile <profile> add "$PROFILE_DIR/plugins/dsh-connect-loomy-<vers
   `npx @liustack/modlens doctor` 看每个 provider 的具体失败原因，不要在 DSH 侧找。
 - **验证**：`- id: modlens` 在 `--dump-config` 里；对一张真实图片跑一次读图。
 
-### 3.10 `dsh-context`
+### 3.9 `dsh-context`
 
 - **形态**：registry 包，注册 `dsh-context` 条目（`config.defaultOverviewRange`，默认
   `today`），它就是 **Context 页**；UI 平台为 web。
@@ -563,7 +533,7 @@ dsh plugin --profile <profile> add "$PROFILE_DIR/plugins/dsh-connect-loomy-<vers
   装着它但 Context 页没注册，先查它的 entry 是否被 disable。
 - **验证**：`- id: dsh-context` 在 `--dump-config` 里；侧边栏能打开某个会话的 Context。
 
-### 3.11 `dsh-free-search`
+### 3.10 `dsh-free-search`
 
 - **形态**：registry 上的同名包**落后于仓库**，所以走 `link:` 本地 clone；仓库自带
   `lib/`，不需要构建。`engines.dsh` 为 `>=0.2.1-rc.2 <0.4.0-0`，带
@@ -581,7 +551,7 @@ dsh plugin --profile <profile> add "dsh-free-search@link:$PROFILE_DIR/plugins/ds
   会让插件从 profile 里「消失」，用 `add ...@link:<path>` 恢复。
 - **验证**：`- id: dsh-free-search`；`dsh plugin ls` 里显示为链接路径。
 
-### 3.12 `dsh-model-master`
+### 3.11 `dsh-model-master`
 
 - **形态**：registry 包，纯面板（`dsh.client.platform: "web"` + 自带 `client.js`），
   注册 `model-master` 条目。
@@ -590,7 +560,7 @@ dsh plugin --profile <profile> add "dsh-free-search@link:$PROFILE_DIR/plugins/ds
   model / provider 段——别在面板里改完又手改 `cordis.patch.yml`，两处真相会打架。
 - **验证**：`- id: model-master`；模型配置面板能读写并存住一次改动（重启后仍在）。
 
-### 3.13 `dsh-scnet-connect`
+### 3.12 `dsh-scnet-connect`
 
 - **形态**：registry 包，注册 `scnet-connect` provider；`engines.dsh` 是多段区间（含
   `0.2.3` 线），换宿主线前先确认它覆盖。
@@ -599,7 +569,7 @@ dsh plugin --profile <profile> add "dsh-free-search@link:$PROFILE_DIR/plugins/ds
   grep 时两个都试。
 - **验证**：`- id: scnet-connect`；模型列表能选到并发一条请求。
 
-### 3.14 `dsh-session-manager`
+### 3.13 `dsh-session-manager`
 
 - **形态**：registry 包，纯面板；只有 `engines.node`（`^22.15.0 || >=24.0.0`），没有
   `engines.dsh`。
