@@ -195,28 +195,28 @@ _harness() {
   install "curl -fsSL https://chatgpt.com/codex/install.sh | sh" "codex"
   install "npm install -g --prefix \"$HOME/.local\" @deepseek-ai/dsh" "dsh"
 
-  # Setup `~/.claude/CLAUDE.md` with `@~/.dotfiles/claude/CLAUDE.md`
-  local claude_md="$HOME/.claude/CLAUDE.md"
+  # Setup `~/.claude/CLAUDE.md` with an import of this checkout's `claude/CLAUDE.md`
+  local claude_md="$HOME/.claude/CLAUDE.md" claude_import="@$DOTFILES_HOME/claude/CLAUDE.md"
   mkdir -p "$HOME/.claude"
-  if ! grep -qxF '@~/.dotfiles/claude/CLAUDE.md' "$claude_md" 2>/dev/null; then
+  if ! grep -qxF "$claude_import" "$claude_md" 2>/dev/null; then
     # `>>` on an unterminated last line would glue the import onto it, where it
     # stops being an import.
     if [ -s "$claude_md" ] && [ -n "$(tail -c 1 "$claude_md")" ]; then
       printf '\n' >>"$claude_md"
     fi
-    printf '%s\n' '@~/.dotfiles/claude/CLAUDE.md' >>"$claude_md"
+    printf '%s\n' "$claude_import" >>"$claude_md"
   fi
 
-  # Setup `~/.codex/AGENTS.md` with `@~/.dotfiles/codex/AGENTS.md`
-  local codex_md="$HOME/.codex/AGENTS.md"
+  # Setup `~/.codex/AGENTS.md` with an import of this checkout's `codex/AGENTS.md`
+  local codex_md="$HOME/.codex/AGENTS.md" codex_import="@$DOTFILES_HOME/codex/AGENTS.md"
   mkdir -p "$HOME/.codex"
-  if ! grep -qxF '@~/.dotfiles/codex/AGENTS.md' "$codex_md" 2>/dev/null; then
+  if ! grep -qxF "$codex_import" "$codex_md" 2>/dev/null; then
     # `>>` on an unterminated last line would glue the import onto it, where it
     # stops being an import.
     if [ -s "$codex_md" ] && [ -n "$(tail -c 1 "$codex_md")" ]; then
       printf '\n' >>"$codex_md"
     fi
-    printf '%s\n' '@~/.dotfiles/codex/AGENTS.md' >>"$codex_md"
+    printf '%s\n' "$codex_import" >>"$codex_md"
   fi
 }
 
