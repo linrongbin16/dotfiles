@@ -50,15 +50,12 @@ if (Get-Command starship -ErrorAction Ignore)
 
 # gh
 #
-# Use the `gh` account that matches the directory: the wrapper reads `github.user` from the
-# git config of the current repository (set globally by `inst/install.ps1`, overridden per directory
-# by an `includeIf` section), fetches that account's token and hands it to `gh` through
-# `GH_TOKEN` for the duration of the call. Without this, `gh` always acts as the *active*
-# account, which is wrong in a checkout whose `user.name` / `user.email` belong to another one.
+# Use the `gh` account that matches the directory: read `github.user` from the repo's git config
+# (global by default, overridden per directory by an `includeIf` section), fetch that account's token
+# and hand it to `gh` through `GH_TOKEN` for the duration of the call. Without this, `gh` always acts
+# as the *active* account.
 #
-# `gh` is called as `gh.exe` on purpose: inside a function named `gh`, a plain `gh` would call
-# the function again. The variable is restored - or removed, when it was not set - in a
-# `finally`, so one call cannot leak an identity into the next.
+# `gh.exe` on purpose: inside a function named `gh`, a plain `gh` would call the function again.
 function gh
 {
   $u = git config github.user 2>$null
@@ -91,12 +88,9 @@ function gh
 
 # mise
 #
-# `inst/install.ps1` installs mise on windows, so the shell activates it here: the shims of mise have
-# to be in front of the PATH, otherwise the tool that wins is the one of scoop or of cargo.
-#
-# `mise activate pwsh` writes the PATH, so it may run only once per shell: a second run puts the
-# shims of mise into the PATH a second time. `__MISE_ORIG_PATH` is the marker that mise itself
-# sets on the first activation, so it tells whether mise is already active.
+# `mise activate pwsh` writes the PATH, so it may run only once per shell: a second run puts the shims
+# into the PATH twice. `__MISE_ORIG_PATH` is the marker mise itself sets on the first activation, so it
+# tells whether mise is already active.
 if (-not (Test-Path -Path Env:/__MISE_ORIG_PATH) -and (Get-Command mise -ErrorAction Ignore))
 {
   (&mise activate pwsh) | Out-String | Invoke-Expression

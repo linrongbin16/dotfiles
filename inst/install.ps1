@@ -1,12 +1,10 @@
 #Requires -Version 7.0
-# The installation itself, and PowerShell 7 only: `install.ps1` in the repository root is the entry
-# point, it installs `pwsh.exe` when it is missing and re-launches this file with it. The `#Requires`
-# above is what keeps a `powershell.exe` (5.1) call from getting this far.
+# `install.ps1` in the repository root installs `pwsh.exe` and re-launches this file with it; the
+# `#Requires` above keeps a `powershell.exe` (5.1) call from getting this far.
 
 # Set-PSDebug -Trace 1
 
-# Fail fast: a failing cmdlet (a bad path, a failed redirect, a missing command) aborts the
-# installation instead of being printed and then silently ignored.
+# A failing cmdlet aborts the installation instead of being printed and then silently ignored.
 $ErrorActionPreference = 'Stop'
 
 $isArm = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq [System.Runtime.InteropServices.Architecture]::Arm64
@@ -23,8 +21,7 @@ function SkipInfo([string]$content)
   Info "'$content' already exist, skip..."
 }
 
-# Something the installer could not do as asked, but that is not a reason to abort: used where the
-# alternative is a silent no-op.
+# Something the installer could not do as asked, but not a reason to abort.
 function Warn([string]$content)
 {
   Write-Host "[dotfiles] - warning: $content"
@@ -33,8 +30,7 @@ function Warn([string]$content)
 # Run `$command` and abort the whole installation when it exits with a non-zero code.
 function InvokeChecked([string]$command, [string]$action)
 {
-  # Cmdlets never touch $LASTEXITCODE, so a stale value from some earlier command would be
-  # mistaken for the result of this one: clear it before running.
+  # Cmdlets never touch $LASTEXITCODE: a stale value would be mistaken for this one.
   $global:LASTEXITCODE = 0
   Info $action
   Invoke-Expression $command
@@ -49,8 +45,7 @@ function InvokeChecked([string]$command, [string]$action)
 # Whether `$command` is on PATH *and* actually runs, e.g. `cargo --version` exiting 0.
 function TestCommand([string]$command, [string]$Arguments = "--version")
 {
-  # `-First 1`: PATH can hold two copies of the same binary (say a scoop shim and the one in
-  # `~/.cargo\bin`), and `Get-Command` then answers with an array that `&` refuses to run.
+  # `-First 1`: two copies on PATH make `Get-Command` answer an array, which `&` refuses to run.
   $exe = Get-Command -Name $command -CommandType Application -ErrorAction SilentlyContinue |
     Select-Object -First 1
   if (-not $exe)
@@ -70,8 +65,7 @@ function TestCommand([string]$command, [string]$Arguments = "--version")
   return $LASTEXITCODE -eq 0
 }
 
-# The scoop app names installed on this machine, e.g. `ripgrep`. Cached: the installer probes two
-# dozen packages and one `scoop list` costs ~0.3s.
+# The scoop apps installed here, e.g. `ripgrep`. Cached: one `scoop list` costs ~0.3s.
 function GetScoopApps()
 {
   if ($null -eq $script:ScoopApps)
@@ -128,8 +122,8 @@ function GetCargoCrates()
   return $script:CargoCrates
 }
 
-# Install a crate unless it is already in this `CARGO_HOME`. `tree-sitter-cli` is the reason this
-# cannot be `Get-Command`: the crate ships `tree-sitter.exe`, not `tree-sitter-cli.exe`.
+# Install a crate unless it is already in this `CARGO_HOME`. `tree-sitter-cli` ships
+# `tree-sitter.exe`, so this cannot be `Get-Command`.
 function InstallCargo([string]$crate)
 {
   if ((GetCargoCrates) -contains $crate)
@@ -142,16 +136,15 @@ function InstallCargo([string]$crate)
   }
 }
 
-# Run `$command` for a package that provides no command to probe with `Get-Command`, e.g. `mingw`
-# only appends a `bin` directory to PATH. Scoop's own install is idempotent (it warns and exits 0
-# when the package is already there), so no extra guard is needed here.
+# Run `$command` for a package that provides no command to probe, e.g. `mingw`. Scoop's install is
+# idempotent, so no extra guard is needed.
 function RunCommand([string]$command)
 {
   InvokeChecked -command $command -action "run command: '$command'"
 }
 
-# Put `$dir` in front of the PATH of the current process: a directory this script just filled has to
-# win over a copy a parent process already had further down.
+# Put `$dir` in front of the PATH of the current process, so a directory this script just filled wins
+# over a copy a parent process already had further down.
 function AddProcessPathEntry([string]$dir)
 {
   $entries = @($env:Path -split ";")
@@ -160,8 +153,7 @@ function AddProcessPathEntry([string]$dir)
     return
   }
 
-  # Every other entry survives the reorder, including an empty one: to Windows that means "the
-  # current directory", so dropping it would silently change where a lookup can land.
+  # An empty entry means "the current directory" to Windows, so it survives the reorder.
   $env:Path = (@($dir) + @($entries | Where-Object { $_ -ne $dir })) -join ";"
 }
 
@@ -178,9 +170,8 @@ function AddUserPathEntry([string]$dir)
 
 function AddScoopBucket([string]$name)
 {
-  # `scoop bucket add` exits with 2 when the bucket exists (scoop's `lib/buckets.ps1: add_bucket`),
-  # so probe the bucket list instead of special-casing that code. scoop prints through
-  # `Write-Host`, i.e. the information stream, hence `6>&1` to read it back.
+  # `scoop bucket add` exits 2 when the bucket exists, so probe the list instead. scoop prints
+  # through `Write-Host`, hence `6>&1` to read it back.
   $global:LASTEXITCODE = 0
   $buckets = & scoop bucket list 6>&1 | Out-String
   if ($LASTEXITCODE -ne 0)
@@ -207,9 +198,8 @@ function InstallMo()
     return
   }
 
-  # The tag the `releases/latest` redirect lands on: one request, and no GitHub API quota. The API
-  # allows 60 requests an hour per IP unauthenticated, and a CI runner shares its IP, so an API call
-  # here would abort a fresh install with a misleading "failed to resolve the latest release".
+  # Resolve the tag through the `releases/latest` redirect: one request, no GitHub API quota (60/h
+  # per IP, and a CI runner shares its IP).
   $latest = & curl.exe -fsSL -o NUL -w "%{url_effective}" "https://github.com/k1LoW/mo/releases/latest" 2>$null
   $tag = "$latest".Trim().Split("/")[-1]
   if ($LASTEXITCODE -ne 0 -or -not $tag)
@@ -217,20 +207,14 @@ function InstallMo()
     throw "failed to resolve the latest release of mo"
   }
 
-  # Upstream publishes a Windows build for x86-64 only, so an ARM64 Windows has to run that build
-  # under emulation. Asking for a native build first means a future upstream release is picked up
-  # without another change here.
+  # Upstream publishes x86-64 only; asking for a native build first picks up a future ARM64 release.
   $architectures = @('amd64')
   if ($isArm)
   {
     $architectures = @('arm64', 'amd64')
   }
 
-  # Download and unpack in a private temporary directory. The archive used to be saved into the
-  # current working directory, which left a mo_<tag>_windows_amd64.tar.gz behind in the repository
-  # root -- hidden only by the mo*.tar.gz rule in .gitignore.
-  #
-  # [System.IO.Path]::GetTempPath() already resolves TEMP -> TMP -> the system temp.
+  # Download and unpack in a private temporary directory, so nothing is left in the checkout.
   $workDir = Join-Path ([System.IO.Path]::GetTempPath()) ("mo-install-" + [guid]::NewGuid().ToString("N"))
   $localBin = Join-Path $HOME ".local\bin"
   try
@@ -239,8 +223,7 @@ function InstallMo()
     $extractDir = Join-Path $workDir "extract"
     New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
 
-    # The URL is built from the tag alone and curl's exit code is what decides, so a name the release
-    # does not carry just moves on to the next architecture.
+    # curl's exit code decides, so a name the release does not carry moves on to the next one.
     $url = ''
     foreach ($arch in $architectures)
     {
@@ -263,7 +246,7 @@ function InstallMo()
 
     InvokeChecked -command "tar -xzf '$archive' -C '$extractDir' mo.exe" -action "extract 'mo.exe'"
 
-    # Copy only the binary into ~/.local\bin: the archive also holds the license and the readme.
+    # Copy only the binary: the archive also holds the license and the readme.
     $exe = Join-Path $extractDir "mo.exe"
     if (-not (Test-Path -Path $exe))
     {
@@ -292,9 +275,8 @@ function DisableWindowsAppsPythonAlias()
   {
     $path = Join-Path $windowsApps $alias
 
-    # `Get-Item` rather than `Test-Path`: the entry is a reparse point, so `Test-Path` answers
-    # `$false` for one whose target is gone -- exactly the state the Store leaves behind, and not
-    # something to report as "already disabled" without removing anything.
+    # `Test-Path` answers `$false` for a reparse point whose target is gone -- exactly the state the
+    # Store leaves behind -- so `Get-Item` decides what is already disabled.
     $entry = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
     if (-not $entry)
     {
@@ -308,20 +290,14 @@ function DisableWindowsAppsPythonAlias()
 
 # Install the latest stable Python 3 through scoop, then pin it.
 #
-# The `python` bucket entry wraps python.org's own `.exe` build: its installer script expands the
-# dark archive inside and unrolls the MSIs, so nothing interactive ever runs here -- the GUI that
-# makes `winget install` unusable on this machine never gets a chance to appear.
-#
-# Scoop also owns what a hand-rolled ZIP install has to rebuild: `python3.exe` comes from the `bin`
-# list, the `pip` console scripts from `post_install` calling `ensurepip`, and `Scripts` onto PATH
-# from `env_add_path`. All of that is the bucket maintainer's problem now.
+# The bucket entry wraps python.org's own `.exe` build, so nothing interactive ever runs here -- the
+# GUI that makes `winget install` unusable on this machine never appears.
 function InstallPython3()
 {
   InstallScoopHeld "python"
 
-  # `Add-Path` prepends, so the scoop directories sit ahead of the `%LOCALAPPDATA%` aliases -- but
-  # on a machine where the Store aliases are still armed, `python3` there is a redirector to the
-  # Microsoft Store, and an ordering accident should not decide which one wins.
+  # `Add-Path` prepends, but the Store alias redirects `python3` to the Store: an ordering accident
+  # should not decide which one wins.
   DisableWindowsAppsPythonAlias
 }
 
@@ -340,32 +316,25 @@ function InstallUv()
   $command = 'powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"'
   InvokeChecked -command $command -action "install 'uv' with command: '$command'"
 
-  # Fail here, with the reason, rather than in the first `uv sync` with a bare
-  # "not recognized as the name of a cmdlet".
+  # Fail here, with the reason, rather than in the first `uv sync`.
   if (-not (TestCommand "uv"))
   {
     throw "ran the uv installer but 'uv' is not usable (expected '$localBin')"
   }
 }
 
-# Install the latest Node.js LTS through scoop, then pin it.
-#
-# Same reasoning as `InstallPython3`: the bucket ships the official nodejs.org archive (a plain
-# directory inside a `.7z`), `env_add_path` puts it on PATH, and `post_install` rewrites `npmrc` so
-# the global prefix and the cache land in the persisted directory instead of `%APPDATA%`. Node.js
-# keeps a single active LTS line, so `nodejs-lts` *is* "latest LTS".
+# Install the latest Node.js LTS through scoop, then pin it. Same reasoning as `InstallPython3`:
+# `env_add_path` puts it on PATH and `post_install` keeps the global prefix out of `%APPDATA%`.
+# Node.js keeps a single active LTS line, so `nodejs-lts` *is* "latest LTS".
 function InstallNodejs()
 {
   InstallScoopHeld "nodejs-lts"
 }
 
 # Turn on Windows *developer mode*, so this machine can sideload and debug apps without the
-# interactive trip through the Settings app that README.md used to ask for.
-#
-# `AllowDevelopmentWithoutDevLicense` is the value behind the "Developer Mode" toggle (Microsoft's
-# documented alternative to the Settings page). The Settings page also installs the Developer Mode
-# package of optional features, which only remote deployment needs; for local development the value
-# is what decides.
+# interactive trip through the Settings app. `AllowDevelopmentWithoutDevLicense` is the value behind
+# the toggle; the optional-features package the Settings page also installs is only for remote
+# deployment.
 function EnableDeveloperMode()
 {
   $key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock'
@@ -377,9 +346,8 @@ function EnableDeveloperMode()
     return
   }
 
-  # It lives in HKLM, i.e. an elevated process is required -- the account of a developer is an
-  # administrator, and the CI runner has the same rights. Report that instead of dying in
-  # `New-Item` with a bare "Access to the registry key ... is denied".
+  # It lives in HKLM, so an elevated process is required: report that instead of dying in `New-Item`
+  # with a bare "Access to the registry key ... is denied".
   $principal = [System.Security.Principal.WindowsPrincipal]::new([System.Security.Principal.WindowsIdentity]::GetCurrent())
   if (-not $principal.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator))
   {
@@ -396,18 +364,15 @@ function Deps()
 {
   Info "install core deps for windows"
 
-  # First: several packages below (and the toolchains that trust their binaries) assume a machine
-  # that is allowed to run code that did not come from the Store.
+  # First: the packages below assume a machine allowed to run code that did not come from the Store.
   EnableDeveloperMode
 
-  # `7zip` must be installed *through scoop* and must stay first: every following scoop install
-  # needs it to unpack an archive.
+  # `7zip` must stay first: every following scoop install needs it to unpack an archive.
   RunCommand -command "scoop install 7zip"
 
   AddScoopBucket -name "extras"
 
-  # shell environment. `mingw`, `coreutils`, `vcredist2022` and `niubash` provide no command to
-  # probe, hence `RunCommand` -- scoop's install is idempotent, so it still skips them on a re-run.
+  # shell environment. These provide no command to probe, hence `RunCommand`.
   RunCommand -command "scoop install mingw"
   RunCommand -command "scoop install coreutils"
   RunCommand -command "scoop install extras/vcredist2022"
@@ -459,12 +424,11 @@ function Deps()
 }
 
 # Point the git credential helper at `gh`, so `git pull` / `git push` over HTTPS authenticate with
-# the token `gh` already stored (the keyring) instead of asking for a password.
+# the token `gh` already stored instead of asking for a password.
 #
-# This is what `gh auth setup-git` writes, spelled out here because that command stores the absolute
-# path of the `gh.exe` it ran from -- C:\users\<user>\scoop\apps\gh\current\... is a symlink that
-# moves on every scoop upgrade, and a stale copy of the path in .gitconfig makes every HTTPS fetch
-# fail with "could not read Password". The bare `gh` below is resolved through PATH on each call.
+# Spelled out rather than `gh auth setup-git`, which stores the absolute path of the `gh.exe` it ran
+# from: that path moves on every scoop upgrade, and a stale copy in .gitconfig makes every HTTPS
+# fetch fail with "could not read Password".
 function SetGitHubCredentialHelper()
 {
   # Fail here, with the reason, rather than writing a helper that no `git` invocation can run.
@@ -477,18 +441,10 @@ function SetGitHubCredentialHelper()
   {
     $key = "credential.https://$ghHost.helper"
 
-    # A *leading empty* `helper` value, then the `gh` command: `git` accumulates helpers from
-    # `system`, `global` and repo scope, and an empty value clears the list built so far. Git for
-    # Windows ships `manager` at system scope, so without the reset `manager` would run first and
-    # prompt for a password -- the exact failure this is here to prevent.
-    #
-    # `--replace-all` rather than `--add`: a re-run then rewrites the pair instead of stacking a
-    # second copy of the same shell command, which makes `git` call the keyring twice.
-    #
-    # The `""` is a real empty argument: PowerShell 7 on Windows quotes native arguments itself
-    # (`$PSNativeCommandArgumentPassing = 'Windows'`, the default since 7.4), so `git` receives an
-    # empty value. 5.1 dropped the argument instead, and `git` died with
-    # `wrong number of arguments, should be from 2 to 3`.
+    # A leading empty value clears the helpers git accumulated from every scope: Git for Windows
+    # ships `manager` at system scope, which would prompt for a password. `--replace-all` keeps a
+    # re-run from stacking a second copy. The `""` is a real empty argument -- PowerShell 7 passes
+    # it, 5.1 dropped it.
     RunCommand -command ('git config --global --replace-all "{0}" ""' -f $key)
     RunCommand -command "git config --global --add $key '!gh auth git-credential'"
   }
@@ -519,9 +475,8 @@ function GitConfigs()
 # Install `rustup` and its default (stable) toolchain from the Rust project instead of scoop.
 function InstallRustup()
 {
-  # The installer edits the *user* PATH, which this process does not pick up, so `cargo` would still
-  # be "not recognized" for the `cargo install` calls below on a fresh machine. Done first: the
-  # probes should look at the directory the install puts its proxies in.
+  # The installer edits the *user* PATH, which this process does not pick up: add it first, so the
+  # probes look at the directory the install puts its proxies in.
   $cargoBin = Join-Path $HOME ".cargo\bin"
   AddProcessPathEntry -dir $cargoBin
 
@@ -549,8 +504,7 @@ function InstallRustup()
   # Cleanup only: a leftover installer in TEMP must not fail an otherwise finished install.
   Remove-Item -Path $installer -Force -ErrorAction SilentlyContinue
 
-  # Fail here, with the reason, rather than in the first `cargo install` with a bare
-  # "not recognized as the name of a cmdlet".
+  # Fail here, with the reason, rather than in the first `cargo install`.
   if (-not (TestCommand "cargo"))
   {
     throw "rustup finished but 'cargo' is not usable (expected '$cargoBin')"
@@ -570,9 +524,8 @@ function InstallCargoBinstall()
   Info "download '$url'"
   $installer = (Invoke-WebRequest -Uri $url).Content
 
-  # `iex` runs the body in *this* function's scope, so the variables it assigns (`$tmpdir`, `$zip`,
-  # `$cargo_bin`, ...) stay here instead of leaking into the rest of the script. `4>$null` drops the
-  # timing lines it writes with `Write-Verbose -Verbose`, which are not this script's log format.
+  # `iex` runs in *this* scope, so the variables it assigns stay here instead of leaking into the
+  # rest of the script. `4>$null` drops its `Write-Verbose -Verbose` timing lines.
   Invoke-Expression $installer 4>$null
 
   # Fail here, with the reason, rather than in the first `cargo binstall` with a bare
@@ -593,10 +546,8 @@ function InstallNeovim()
     throw "installed 'bob-nvim' but 'bob' is not usable (expected '$cargoBin')"
   }
 
-  # Put `nvim-bin` in the process PATH first, so `bob use` takes its "already in PATH" early return
-  # instead of blocking on an interactive "add bob-managed Neovim binary to your $PATH?" prompt.
-  # Answering that prompt rewrites the whole user Path in lowercase; skipping it never writes the
-  # registry at all. `dotfiles.ps1` prepends the same directory in every shell it starts.
+  # Put `nvim-bin` on PATH first, so `bob use` takes its "already in PATH" early return instead of
+  # blocking on a prompt whose answer rewrites the whole user Path in lowercase.
   AddProcessPathEntry -dir (Join-Path $env:LOCALAPPDATA "bob\nvim-bin")
 
   RunCommand -command "bob use stable"
@@ -617,11 +568,8 @@ function RustDeps()
 
 # Detect the encoding an existing startup file is stored in, by its byte order mark.
 #
-# This script writes BOM-less UTF-8, but the file it appends to is not necessarily its own: a
-# `~/.niubashrc` (or a profile) created from an older Windows PowerShell is still UTF-16LE, its `>>`
-# wrote that. Appending UTF-8 bytes to a UTF-16LE file corrupts it: the appended line is read back
-# as CJK gibberish and every shell start fails with "The term '...' is not recognized as the name of
-# a cmdlet".
+# This script writes BOM-less UTF-8, but a profile written by an older Windows PowerShell is UTF-16LE,
+# and appending UTF-8 bytes to one corrupts it.
 function GetProfileEncoding([string]$path)
 {
   $head = New-Object byte[] 3
@@ -654,13 +602,9 @@ function GetProfileEncoding([string]$path)
 # Append the `# dotfiles` marker and one source line to a shell startup file, unless the source line
 # is already in there.
 #
-# `-newLine` defaults to CRLF, which is what the PowerShell profiles take; a bash rc gets LF
-# instead, so writing into `~/.niubashrc` does not mix line endings in one file.
-#
-# `-probe` is an optional regex that also counts as "already there", for an rc that was
-# hand-configured before this script had a line for it: `~/.niubashrc` may already carry a bare
-# `. ~/.dotfiles/dotfiles.sh`, which is not this exact line but would source the file a second
-# time -- and `dotfiles.sh` prepends PATH entries, so they would stack.
+# `-newLine` defaults to CRLF, which is what the PowerShell profiles take; a bash rc gets LF instead.
+# `-probe` is an optional regex that also counts as "already there", for a file that was
+# hand-configured before this script had a line for it.
 function AddProfileSource([string]$path, [string]$line, [string]$newLine = "`r`n", [string]$probe = '')
 {
   New-Item -ItemType Directory -Path (Split-Path $path) -Force | Out-Null
@@ -673,9 +617,8 @@ function AddProfileSource([string]$path, [string]$line, [string]$newLine = "`r`n
     $content = [System.IO.File]::ReadAllText($path, $encoding)
   }
 
-  # Probe before appending: the block used to be written unconditionally, so every re-run added
-  # another copy and `dotfiles.ps1` got sourced once more per run, stacking the PATH entries it
-  # appends.
+  # Probe before appending: an unconditional write added a copy per run, and `dotfiles.ps1` got
+  # sourced once more each time, stacking the PATH entries it appends.
   foreach ($existing in $content -split "\r?\n")
   {
     $trimmed = $existing.Trim()
@@ -691,12 +634,8 @@ function AddProfileSource([string]$path, [string]$line, [string]$newLine = "`r`n
     }
   }
 
-  # Append through `[System.IO.File]::AppendAllText` with an explicit encoder, rather than
-  # `Add-Content`, because the target file's encoding has to be preserved: `Add-Content -Encoding
-  # utf8` writes a BOM when it has to create the file.
-  #
-  # `AppendAllText` does not terminate the previous line, so close it first when the file does not
-  # end with a newline; keep the blank separator line the old version wrote.
+  # `AppendAllText` with an explicit encoder, rather than `Add-Content`, which writes a BOM when it
+  # has to create the file. `AppendAllText` does not terminate the previous line, so close it first.
   $prefix = ''
   if ($content.Length -gt 0)
   {
@@ -707,36 +646,144 @@ function AddProfileSource([string]$path, [string]$line, [string]$newLine = "`r`n
     $prefix += $newLine
   }
 
-  # Write back in the encoding the file already uses, so an old UTF-16LE profile stays readable
-  # instead of turning into half UTF-8.
   $block = "$prefix# dotfiles$newLine$line$newLine"
   [System.IO.File]::AppendAllText($path, $block, $encoding)
 }
 
+# Append `$line` to the instruction file at `$path` unless it is already there as a whole line.
+#
+# An unterminated last line is closed first, so the import does not get glued onto it and stop being
+# an import.
+function AddImportLine([string]$path, [string]$line)
+{
+  New-Item -ItemType Directory -Path (Split-Path $path) -Force | Out-Null
+
+  $encoding = GetProfileEncoding -path $path
+
+  $content = ''
+  if (Test-Path -Path $path)
+  {
+    $content = [System.IO.File]::ReadAllText($path, $encoding)
+  }
+
+  foreach ($existing in $content -split "\r?\n")
+  {
+    if ($existing.Trim() -eq $line)
+    {
+      Info "'$line' is already in '$path', skip..."
+      return
+    }
+  }
+
+  $prefix = ''
+  if ($content.Length -gt 0 -and -not $content.EndsWith("`n"))
+  {
+    $prefix += "`n"
+  }
+
+  [System.IO.File]::AppendAllText($path, "$prefix$line`n", $encoding)
+}
+
 # Every agent this installer manages. The routing table (`SkillsAgents`) picks a subset per skill,
-# and `Skills` walks a skill's agents from it.
+# and `AiDeps` walks a skill's agents from it.
 $script:SkillAgentNames = @('dsh', 'codex', 'claude')
 
-# Install the skills kept in `skills/` into every agent that should get it: one directory link per
-# skill.
-#
-# Link rather than copy: the agent reads the checkout itself, so editing or pulling a skill takes
-# effect immediately instead of on the next installer run. The trade-off is that a tool rewriting
-# files in place (a formatter, an `npm install` into a skill, a run that caches something next to its
-# skill) writes straight back into the repository.
-#
-# A junction, not a symlink: creating a directory symlink needs administrator rights or developer
-# mode, while a junction is an ordinary reparse point the current user may create. Both are resolved
-# transparently by every file API the agents use.
-#
-# Replace rather than compare: whatever is already at the target is removed first, so a copy installed
-# by an older version of this script is gone and a link to a skill that has since been renamed does
-# not linger just because nobody remembers it.
-#
-# Every agent discovers a skill from its directory, so each top-level directory under `skills/` is one
-# skill; files such as `.gitkeep` are skipped.
-function Skills()
+# Install claude/codex/dsh and wire each agent's instruction file: the Windows counterpart of
+# `_harness` in `inst/install.sh`.
+function Harness()
 {
+  # claude lands in `~/.local/bin` and leaves PATH alone; dsh is installed with `--prefix` pointing
+  # there. Add it first, so the probes look at the directory the installs land in.
+  $localBin = Join-Path $env:USERPROFILE '.local\bin'
+  AddProcessPathEntry -dir $localBin
+
+  if (TestCommand 'claude')
+  {
+    SkipInfo 'claude'
+  } else
+  {
+    $command = 'powershell -ExecutionPolicy ByPass -c "irm https://claude.ai/install.ps1 | iex"'
+    InvokeChecked -command $command -action "install 'claude' with command: '$command'"
+    if (-not (TestCommand 'claude'))
+    {
+      throw "ran the claude installer but 'claude' is not usable (expected '$localBin')"
+    }
+  }
+
+  # codex installs under `%LOCALAPPDATA%\Programs\OpenAI\Codex` and edits the user PATH itself, which
+  # this process does not pick up. `CODEX_NON_INTERACTIVE` keeps it from offering to launch codex --
+  # or to replace an older install -- at the end.
+  if (TestCommand 'codex')
+  {
+    SkipInfo 'codex'
+  } else
+  {
+    $codexBin = Join-Path $env:LOCALAPPDATA 'Programs\OpenAI\Codex\bin'
+    AddProcessPathEntry -dir $codexBin
+
+    $env:CODEX_NON_INTERACTIVE = '1'
+    try
+    {
+      $command = 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"'
+      InvokeChecked -command $command -action "install 'codex' with command: '$command'"
+    } finally
+    {
+      Remove-Item Env:CODEX_NON_INTERACTIVE -ErrorAction SilentlyContinue
+    }
+    if (-not (TestCommand 'codex'))
+    {
+      throw "ran the codex installer but 'codex' is not usable (expected '$codexBin')"
+    }
+  }
+
+  # A plain npm package. On Windows `--prefix` puts the `dsh` shim directly in the prefix, so the
+  # prefix is `~/.local/bin` itself.
+  if (TestCommand 'dsh')
+  {
+    SkipInfo 'dsh'
+  } else
+  {
+    $command = "npm install -g --prefix '$localBin' @deepseek-ai/dsh"
+    InvokeChecked -command $command -action "install 'dsh' with command: '$command'"
+    if (-not (TestCommand 'dsh'))
+    {
+      throw "ran the dsh installer but 'dsh' is not usable (expected '$localBin')"
+    }
+  }
+
+  AddUserPathEntry -dir $localBin
+
+  # The `@` import is parsed by the agent, a Node program, which resolves `/` on Windows as well.
+  $repoRoot = Split-Path -Parent $PSScriptRoot
+  $repoSlash = $repoRoot -replace '\\', '/'
+  AddImportLine -path (Join-Path $env:USERPROFILE '.claude\CLAUDE.md') -line "@$repoSlash/claude/CLAUDE.md"
+  AddImportLine -path (Join-Path $env:USERPROFILE '.codex\AGENTS.md') -line "@$repoSlash/codex/AGENTS.md"
+
+  # dsh has no import syntax, so seed the file with this checkout's `dsh/AGENTS.md` when it is
+  # missing or empty; an existing file is the user's own and is left untouched.
+  $dshMd = Join-Path $env:USERPROFILE '.dsh\AGENTS.md'
+  $dshAgents = Join-Path $repoRoot 'dsh\AGENTS.md'
+  New-Item -ItemType Directory -Path (Split-Path $dshMd) -Force | Out-Null
+  if (-not (Test-Path -LiteralPath $dshMd) -or (Get-Item -LiteralPath $dshMd).Length -eq 0)
+  {
+    Copy-Item -Path $dshAgents -Destination $dshMd -Force
+  }
+}
+
+# Install the agent CLIs and the skills in `skills/`: the Windows counterpart of `ai_deps` in
+# `inst/install.sh`.
+#
+# Each skill is linked into every agent that should get it. A junction, not a symlink, so no
+# administrator rights are needed. Whatever is already at the target is removed first, so a copy from
+# an older install or a link to a renamed skill never lingers.
+function AiDeps()
+{
+  Info "install ai deps for windows"
+
+  # install claude/codex/dsh
+  Harness
+
+  # install ./skills
   Info "install skills for windows"
 
   # The repository root is the parent of `inst/`, where this file lives.
@@ -774,8 +821,8 @@ function Skills()
 
       $target = Join-Path $targetDir $skill.Name
       # `Test-Path` follows a link and would miss a junction left dangling by a renamed checkout, so
-      # `RemoveItemNoFollow` -- which looks at the path itself and returns when nothing is there --
-      # is the whole check. A junction may not be created over an existing path.
+      # `RemoveItemNoFollow` -- which looks at the path itself -- is the whole check. A junction may
+      # not be created over an existing path.
       RemoveItemNoFollow -path $target
 
       # `-Value` is the existing directory the link points at, which a junction requires to be
@@ -805,8 +852,8 @@ function RemoveItemNoFollow()
     return
   }
 
-  # Non-recursive delete of a reparse point removes the link itself (directory symlink or junction)
-  # and leaves its target untouched. `Remove-Item` is the fallback for a link .NET refuses to delete.
+  # Non-recursive delete of a reparse point removes the link itself and leaves its target untouched.
+  # `Remove-Item` is the fallback for a link .NET refuses to delete.
   try
   {
     if ($item -is [System.IO.DirectoryInfo])
@@ -822,12 +869,12 @@ function RemoveItemNoFollow()
   }
 }
 
-# Directory each agent reads its skills from. `dsh` honours `DSH_HOME`, the same way the dsh CLI
-# does; the other two have no such override.
+# Directory each agent reads its skills from. `dsh` honours `DSH_HOME`; the other two have no such
+# override.
 #
 # `$env:USERPROFILE` rather than `$HOME`: pwsh derives `$HOME` from an inherited `HOME` when the
-# environment sets one (git-bash and some CI images do), and then the skills would land in a
-# different profile than the one the agents -- and `ProfileConfigs` below -- use.
+# environment sets one (git-bash and some CI images do), and the skills would land in the wrong
+# profile.
 function SkillsDir()
 {
   param([string] $agent)
@@ -886,16 +933,13 @@ function ProfileConfigs()
 
   $line = '. $env:USERPROFILE\.dotfiles\dotfiles.ps1'
 
-  # Only the PowerShell 7 profile: this script runs under pwsh 7 (`install.ps1` in the repository
-  # root starts it there and never under `powershell.exe` 5.1), so `$PROFILE` names exactly the file
-  # that `pwsh` reads on startup -- including on a machine whose Documents folder was relocated
-  # (OneDrive), where `$HOME\Documents` is not the answer.
+  # `$PROFILE` names exactly the file this pwsh reads on startup, including on a machine whose
+  # Documents folder was relocated (OneDrive), where `$HOME\Documents` is not the answer.
   AddProfileSource -path $PROFILE -line $line
 
-  # `Set-ExecutionPolicy RemoteSigned -Scope CurrentUser` (README.md) covers 5.1 only: it writes
-  # `HKCU:\SOFTWARE\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell`, which pwsh 7 does not
-  # read. 7 has its own policies under `...\PowerShell\7\...` and is pinned to `RemoteSigned` by
-  # `$PSHOME\powershell.config.json`, so there is nothing to set up here.
+  # `Set-ExecutionPolicy RemoteSigned -Scope CurrentUser` (README.md) covers 5.1 only. pwsh 7 has its
+  # own policies and is pinned to `RemoteSigned` by `$PSHOME\powershell.config.json`, so there is
+  # nothing to set up here.
 
   # Add source `dotfiles.sh` for `~/.niubashrc`.
   AddProfileSource `
@@ -910,7 +954,7 @@ function Main()
   Deps
   RustDeps
   GitConfigs
-  Skills
+  AiDeps
   ProfileConfigs
   Info "done"
 }
