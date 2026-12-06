@@ -120,6 +120,28 @@ rust_deps() {
   install "bob use stable </dev/null | cat" "nvim"
 }
 
+# Directory each agent reads its skills from.
+skills_dir() {
+  local home
+  home="$(agent_home "$1")" || return 1
+  printf '%s/skills' "$home"
+}
+
+# Which agents get which skill. A skill nobody is assigned to is skipped rather
+# than guessed at: the list here is the whole routing table.
+#
+# - `install-skills-list` only records upstream repositories, so it is identical
+#   for every agent.
+# - `install-dsh-plugins` documents `dsh plugin` and the dsh profile layout, none
+#   of which exists for the other two.
+skills_agents() {
+  case "$1" in
+  install-skills-list) printf '%s\n' dsh codex claude ;;
+  install-dsh-plugins) printf '%s\n' dsh ;;
+  *) return 1 ;;
+  esac
+}
+
 # Link the skills in `skills/` into every agent's skill directory. A link keeps
 # every agent reading this checkout, so editing a skill here takes effect without
 # reinstalling, and an updated skill never leaves a stale copy behind.
@@ -208,28 +230,6 @@ agent_home() {
     info "unknown agent '$1'"
     return 1
     ;;
-  esac
-}
-
-# Directory each agent reads its skills from.
-skills_dir() {
-  local home
-  home="$(agent_home "$1")" || return 1
-  printf '%s/skills' "$home"
-}
-
-# Which agents get which skill. A skill nobody is assigned to is skipped rather
-# than guessed at: the list here is the whole routing table.
-#
-# - `install-skills-list` only records upstream repositories, so it is identical
-#   for every agent.
-# - `install-dsh-plugins` documents `dsh plugin` and the dsh profile layout, none
-#   of which exists for the other two.
-skills_agents() {
-  case "$1" in
-  install-skills-list) printf '%s\n' dsh codex claude ;;
-  install-dsh-plugins) printf '%s\n' dsh ;;
-  *) return 1 ;;
   esac
 }
 
