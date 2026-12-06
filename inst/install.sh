@@ -219,25 +219,14 @@ _harness() {
     printf '%s\n' "$codex_import" >>"$codex_md"
   fi
 
-  # Setup `~/.dsh/AGENTS.md` with this checkout's `dsh/AGENTS.md`. dsh has no
-  # import syntax, so the file is copied between two markers.
+  # Setup `~/.dsh/AGENTS.md`. dsh has no import syntax, so seed the file with
+  # this checkout's `dsh/AGENTS.md` when it is missing or empty; an existing
+  # file is the user's own and is left untouched.
   local dsh_md="$HOME/.dsh/AGENTS.md" dsh_agents="$DOTFILES_HOME/dsh/AGENTS.md"
-  local marker='<!-- .dotfiles/dsh/AGENTS.md>' hits
   mkdir -p "$HOME/.dsh"
-  hits="$(grep -cxF "$marker" "$dsh_md" 2>/dev/null || true)"
-  if [ "${hits:-0}" -ge 2 ]; then
-    awk -v marker="$marker" '
-      $0 == marker { inside = !inside; next }
-      !inside
-    ' "$dsh_md" >"$dsh_md.tmp"
-    mv "$dsh_md.tmp" "$dsh_md"
+  if [ ! -s "$dsh_md" ]; then
+    cp "$dsh_agents" "$dsh_md"
   fi
-  # Without this, `cat` would glue the opening marker onto an unterminated last
-  # line, where the next install would no longer find the pair.
-  if [ -s "$dsh_md" ] && [ -n "$(tail -c 1 "$dsh_md")" ]; then
-    printf '\n' >>"$dsh_md"
-  fi
-  cat "$dsh_agents" >>"$dsh_md"
 }
 
 ai_deps() {
