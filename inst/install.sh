@@ -220,8 +220,7 @@ _harness() {
   fi
 
   # Setup `~/.dsh/AGENTS.md` with this checkout's `dsh/AGENTS.md`. dsh has no
-  # import syntax, so the file is copied between two markers: the previous block
-  # is dropped first, and whatever the user keeps outside the markers survives.
+  # import syntax, so the file is copied between two markers.
   local dsh_md="$HOME/.dsh/AGENTS.md" dsh_agents="$DOTFILES_HOME/dsh/AGENTS.md"
   local marker='<!-- .dotfiles/dsh/AGENTS.md>' hits
   mkdir -p "$HOME/.dsh"
