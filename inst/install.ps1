@@ -685,11 +685,10 @@ function AddImportLine([string]$path, [string]$line)
 }
 
 # Every agent this installer manages. The routing table (`SkillsAgents`) picks a subset per skill,
-# and `AiDeps` walks a skill's agents from it.
+# and `Skills` walks a skill's agents from it.
 $script:SkillAgentNames = @('dsh', 'codex', 'claude')
 
-# Install claude/codex/dsh and wire each agent's instruction file: the Windows counterpart of
-# `_harness` in `inst/install.sh`.
+# Install claude/codex/dsh and wire each agent's instruction file.
 function Harness()
 {
   # claude lands in `~/.local/bin` and leaves PATH alone; dsh is installed with `--prefix` pointing
@@ -823,8 +822,7 @@ function Skills()
   }
 }
 
-# Install the agent CLIs and the skills in `skills/`: the Windows counterpart of `ai_deps` in
-# `inst/install.sh`.
+# Install the agent CLIs, then link the skills in `skills/`.
 function AiDeps()
 {
   # install claude/codex/dsh
@@ -904,8 +902,7 @@ function SkillsDir()
 }
 
 # Which agents get which skill. A skill nobody is assigned to is skipped rather than guessed at:
-# the list here is the whole routing table. Keep it in step with `skills_agents` in
-# `inst/install.sh`.
+# the list here is the whole routing table.
 #
 # - `install-skills-list` only records upstream repositories, so it is identical for every agent.
 # - `install-dsh-plugins` documents `dsh plugin` and the dsh profile layout, none of which exists
