@@ -227,15 +227,6 @@ _harness() {
   if [ ! -s "$dsh_md" ]; then
     cp "$dsh_agents" "$dsh_md"
   fi
-
-  # Install context7 for Claude Code and Codex as CLI + skills, not MCP servers.
-  # `ctx7 setup` signs in with a browser device code unless ctx7 already holds
-  # credentials, so only run it where someone can approve that code: CI has no
-  # one to do it, and the install would wait there until the code expires.
-  if [ -t 0 ]; then
-    npx -y ctx7@latest setup --claude --cli --yes
-    npx -y ctx7@latest setup --codex --cli --yes
-  fi
 }
 
 ai_deps() {
