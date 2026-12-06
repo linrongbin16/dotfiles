@@ -22,11 +22,12 @@ uv tool dir --bin
 claude mcp add -s user memory \
   -e MCP_MEMORY_STORAGE_BACKEND=sqlite_vec \
   -e MCP_MEMORY_SQLITE_PATH="$HOME/.local/share/mcp-memory/sqlite_vec.db" \
-  -e MCP_MEMORY_SQLITE_PRAGMAS=busy_timeout=15000,cache_size=20000 \
+  -e MCP_MEMORY_SQLITE_PRAGMAS=journal_mode=WAL,busy_timeout=15000,cache_size=20000 \
+  -e MCP_EMBEDDING_MODEL=paraphrase-multilingual-MiniLM-L12-v2 \
   -- "$HOME/.local/bin/memory" server
 ```
 
-shell 会把 `$HOME` 展开成当前用户的主目录，配置中保存的是展开后的绝对路径。`MCP_MEMORY_SQLITE_PATH` 与 Codex 配置指向同一个数据库，Claude 和 Codex 共享记忆。命令会写入 `~/.claude.json` 顶层的 `mcpServers.memory`。已有同名注册时先移除，否则 `add` 会报错；local scope 的同名注册还会覆盖 user scope：
+shell 会把 `$HOME` 展开成当前用户的主目录，配置中保存的是展开后的绝对路径。`MCP_MEMORY_SQLITE_PATH` 与 Codex 配置指向同一个数据库，Claude 和 Codex 共享记忆。共享同一数据库的所有客户端须使用相同的 `MCP_EMBEDDING_MODEL`：服务默认的 `all-MiniLM-L6-v2` 与 `paraphrase-multilingual-MiniLM-L12-v2` 同为 384 维，混用不会报错，但两者的向量不可比，语义搜索会失准；后者支持中文。`journal_mode=WAL` 允许多个进程同时读、一个进程写，`busy_timeout` 决定写入方等待锁的毫秒数。命令会写入 `~/.claude.json` 顶层的 `mcpServers.memory`。已有同名注册时先移除，否则 `add` 会报错；local scope 的同名注册还会覆盖 user scope：
 
 ```sh
 claude mcp remove memory -s local   # 在原先执行 add 的目录下运行
@@ -47,7 +48,8 @@ claude mcp get memory
 codex mcp add mcp-memory-service \
   --env MCP_MEMORY_STORAGE_BACKEND=sqlite_vec \
   --env MCP_MEMORY_SQLITE_PATH="$HOME/.local/share/mcp-memory/sqlite_vec.db" \
-  --env MCP_MEMORY_SQLITE_PRAGMAS=busy_timeout=15000,cache_size=20000 \
+  --env MCP_MEMORY_SQLITE_PRAGMAS=journal_mode=WAL,busy_timeout=15000,cache_size=20000 \
+  --env MCP_EMBEDDING_MODEL=paraphrase-multilingual-MiniLM-L12-v2 \
   -- "$HOME/.local/bin/memory" server
 ```
 
