@@ -191,6 +191,7 @@ EOF
 # Install claude/codex/dsh `~/.local/bin`
 _harness() {
   export PATH="$HOME/.local/bin:$PATH"
+  install "npm install -g --prefix \"$HOME/.local\" pnpm" "pnpm"
   install "curl -fsSL https://claude.ai/install.sh | bash" "claude"
   install "curl -fsSL https://chatgpt.com/codex/install.sh | sh" "codex"
   install "npm install -g --prefix \"$HOME/.local\" @deepseek-ai/dsh" "dsh"
