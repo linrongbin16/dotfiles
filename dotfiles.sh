@@ -28,8 +28,8 @@ fi
 # `ssh host cmd` therefore never installs command interception.
 _is_interactive() {
   case $- in
-    *i*) return 0 ;;
-    *) return 1 ;;
+  *i*) return 0 ;;
+  *) return 1 ;;
   esac
 }
 
@@ -94,7 +94,7 @@ gh() {
 export PATH="$HOME/.cargo/bin:$PATH"
 
 # go
-export GOPATH="$HOME/go"  # user workspace
+export GOPATH="$HOME/go" # user workspace
 export PATH="$PATH:$GOPATH/bin"
 
 # deno

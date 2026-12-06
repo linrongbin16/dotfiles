@@ -120,6 +120,123 @@ rust_deps() {
   install "bob use stable </dev/null | cat" "nvim"
 }
 
+# Directory each agent reads its skills from.
+_skills_dir() {
+  local home
+  home="$(agent_home "$1")" || return 1
+  printf '%s/skills' "$home"
+}
+
+# Which agents get which skill. A skill nobody is assigned to is skipped rather
+# than guessed at: the list here is the whole routing table.
+#
+# - `install-skills-list` only records upstream repositories, so it is identical
+#   for every agent.
+# - `install-dsh-plugins` documents `dsh plugin` and the dsh profile layout, none
+#   of which exists for the other two.
+_skills_agents() {
+  case "$1" in
+  install-skills-list) printf '%s\n' dsh codex claude ;;
+  install-dsh-plugins) printf '%s\n' dsh ;;
+  *) return 1 ;;
+  esac
+}
+
+# Link the skills in `skills/` into every agent's skill directory. A link keeps
+# every agent reading this checkout, so editing a skill here takes effect without
+# reinstalling, and an updated skill never leaves a stale copy behind.
+_skills() {
+  local source_dir="$DOTFILES_HOME/skills"
+
+  if [ ! -d "$source_dir" ]; then
+    info "'$source_dir' is not a directory, skip..."
+    return 0
+  fi
+
+  local skill name agents agent target_dir target
+  while IFS= read -r skill <&4; do
+    # `find` prints nothing when the directory only holds `.gitkeep`, and the
+    # here-string below then yields one empty line.
+    [ -n "$skill" ] || continue
+
+    name="$(basename "$skill")"
+    if ! agents="$(_skills_agents "$name")"; then
+      info "'$name' is not assigned to any agent, skip..."
+      continue
+    fi
+
+    # `${agents}` is newline-separated and is read on another fd: an unquoted
+    # expansion would be one word under zsh, and this loop's stdin is the
+    # directory list fed in below.
+    while IFS= read -r agent <&3; do
+      target_dir="$(_skills_dir "$agent")"
+      target="$target_dir/$name"
+      mkdir -p "$target_dir"
+
+      # Clear whatever is already there (a copy from an older install, or a stale
+      # link) so the new link always wins. `rm -rf` on a link removes the link
+      # itself, not the directory it points at, so the checkout is never touched.
+      if [ -e "$target" ] || [ -L "$target" ]; then
+        rm -rf "$target"
+      fi
+
+      ln -s "$skill" "$target"
+      info "link '$skill' to '$target' - done"
+    done 3<<<"$agents"
+  done 4<<EOF
+$(find "$source_dir" -mindepth 1 -maxdepth 1 -type d)
+EOF
+}
+
+# Install claude/codex/dsh `~/.local/bin`
+_harness() {
+  export PATH="$HOME/.local/bin:$PATH"
+  install "curl -fsSL https://claude.ai/install.sh | bash" "claude"
+  install "curl -fsSL https://chatgpt.com/codex/install.sh | sh" "codex"
+  install "npm install -g --prefix \"$HOME/.local\" @deepseek-ai/dsh" "dsh"
+
+  # Setup `~/.claude/CLAUDE.md` with an import of this checkout's `claude/CLAUDE.md`
+  local claude_md="$HOME/.claude/CLAUDE.md" claude_import="@$DOTFILES_HOME/claude/CLAUDE.md"
+  mkdir -p "$HOME/.claude"
+  if ! grep -qxF "$claude_import" "$claude_md" 2>/dev/null; then
+    # `>>` on an unterminated last line would glue the import onto it, where it
+    # stops being an import.
+    if [ -s "$claude_md" ] && [ -n "$(tail -c 1 "$claude_md")" ]; then
+      printf '\n' >>"$claude_md"
+    fi
+    printf '%s\n' "$claude_import" >>"$claude_md"
+  fi
+
+  # Setup `~/.codex/AGENTS.md` with an import of this checkout's `codex/AGENTS.md`
+  local codex_md="$HOME/.codex/AGENTS.md" codex_import="@$DOTFILES_HOME/codex/AGENTS.md"
+  mkdir -p "$HOME/.codex"
+  if ! grep -qxF "$codex_import" "$codex_md" 2>/dev/null; then
+    # `>>` on an unterminated last line would glue the import onto it, where it
+    # stops being an import.
+    if [ -s "$codex_md" ] && [ -n "$(tail -c 1 "$codex_md")" ]; then
+      printf '\n' >>"$codex_md"
+    fi
+    printf '%s\n' "$codex_import" >>"$codex_md"
+  fi
+
+  # Setup `~/.dsh/AGENTS.md`. dsh has no import syntax, so seed the file with
+  # this checkout's `dsh/AGENTS.md` when it is missing or empty; an existing
+  # file is the user's own and is left untouched.
+  local dsh_md="$HOME/.dsh/AGENTS.md" dsh_agents="$DOTFILES_HOME/dsh/AGENTS.md"
+  mkdir -p "$HOME/.dsh"
+  if [ ! -s "$dsh_md" ]; then
+    cp "$dsh_agents" "$dsh_md"
+  fi
+}
+
+ai_deps() {
+  # install claude/codex/dsh
+  _harness
+
+  # install ./skills
+  _skills
+}
+
 prompt_deps() {
   # git-prompt
   mkdir -p "$HOME/.config"
@@ -165,74 +282,6 @@ agent_home() {
   esac
 }
 
-# Directory each agent reads its skills from.
-skills_dir() {
-  local home
-  home="$(agent_home "$1")" || return 1
-  printf '%s/skills' "$home"
-}
-
-# Which agents get which skill. A skill nobody is assigned to is skipped rather
-# than guessed at: the list here is the whole routing table.
-#
-# - `install-skills-list` only records upstream repositories, so it is identical
-#   for every agent.
-# - `install-dsh-plugins` documents `dsh plugin` and the dsh profile layout, none
-#   of which exists for the other two.
-skills_agents() {
-  case "$1" in
-  install-skills-list) printf '%s\n' dsh codex claude ;;
-  install-dsh-plugins) printf '%s\n' dsh ;;
-  *) return 1 ;;
-  esac
-}
-
-# Link the skills in `skills/` into every agent's skill directory. A link keeps
-# every agent reading this checkout, so editing a skill here takes effect without
-# reinstalling, and an updated skill never leaves a stale copy behind.
-agents() {
-  local source_dir="$DOTFILES_HOME/skills"
-
-  if [ ! -d "$source_dir" ]; then
-    info "'$source_dir' is not a directory, skip..."
-    return 0
-  fi
-
-  local skill name agents agent target_dir target
-  while IFS= read -r skill <&4; do
-    # `find` prints nothing when the directory only holds `.gitkeep`, and the
-    # here-string below then yields one empty line.
-    [ -n "$skill" ] || continue
-
-    name="$(basename "$skill")"
-    if ! agents="$(skills_agents "$name")"; then
-      info "'$name' is not assigned to any agent, skip..."
-      continue
-    fi
-
-    # `${agents}` is newline-separated and is read on another fd: an unquoted
-    # expansion would be one word under zsh, and this loop's stdin is the
-    # directory list fed in below.
-    while IFS= read -r agent <&3; do
-      target_dir="$(skills_dir "$agent")"
-      target="$target_dir/$name"
-      mkdir -p "$target_dir"
-
-      # Clear whatever is already there (a copy from an older install, or a stale
-      # link) so the new link always wins. `rm -rf` on a link removes the link
-      # itself, not the directory it points at, so the checkout is never touched.
-      if [ -e "$target" ] || [ -L "$target" ]; then
-        rm -rf "$target"
-      fi
-
-      ln -s "$skill" "$target"
-      info "link '$skill' to '$target' - done"
-    done 3<<<"$agents"
-  done 4<<EOF
-$(find "$source_dir" -mindepth 1 -maxdepth 1 -type d)
-EOF
-}
-
 profile_configs() {
   local line='[ -f ~/.dotfiles/dotfiles.sh ] && source ~/.dotfiles/dotfiles.sh'
   local zshrc="$HOME/.zshrc"
@@ -257,10 +306,10 @@ main() {
   python_deps
   go_deps
   rust_deps
+  ai_deps
   prompt_deps
   git_configs
   ghostty_configs
-  agents
   profile_configs
   info "done"
 }
