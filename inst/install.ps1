@@ -953,8 +953,8 @@ function Main()
 {
   Deps
   RustDeps
-  GitConfigs
   AiDeps
+  GitConfigs
   ProfileConfigs
   Info "done"
 }
