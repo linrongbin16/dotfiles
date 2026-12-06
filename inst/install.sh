@@ -238,33 +238,6 @@ _harness() {
     printf '\n' >>"$dsh_md"
   fi
   cat "$dsh_agents" >>"$dsh_md"
-
-  # Setup the context7 block in `~/.dsh/AGENTS.md` from `dsh/CONTEXT7.md`. Only
-  # what sits between the two `<!-- context7 -->` markers is rewritten, so the
-  # rest of the file - the block above included - stays where it is.
-  local ctx_agents="$DOTFILES_HOME/dsh/CONTEXT7.md" ctx_marker='<!-- context7 -->' ctx_hits
-  ctx_hits="$(grep -cxF "$ctx_marker" "$dsh_md" 2>/dev/null || true)"
-  if [ "${ctx_hits:-0}" -ge 2 ]; then
-    awk -v block="$ctx_agents" -v marker="$ctx_marker" '
-      $0 == marker {
-        if (!inside) {
-          while ((getline line < block) > 0) { print line }
-          close(block)
-          inside = 1
-          next
-        }
-        inside = 0
-        next
-      }
-      !inside
-    ' "$dsh_md" >"$dsh_md.tmp"
-    mv "$dsh_md.tmp" "$dsh_md"
-  else
-    if [ -s "$dsh_md" ] && [ -n "$(tail -c 1 "$dsh_md")" ]; then
-      printf '\n' >>"$dsh_md"
-    fi
-    cat "$ctx_agents" >>"$dsh_md"
-  fi
 }
 
 ai_deps() {
