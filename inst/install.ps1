@@ -770,22 +770,12 @@ function Harness()
   }
 }
 
-# Install the agent CLIs and the skills in `skills/`: the Windows counterpart of `ai_deps` in
-# `inst/install.sh`.
+# Link the skills in `skills/` into every agent that should get it.
 #
-# Each skill is linked into every agent that should get it. A junction, not a symlink, so no
-# administrator rights are needed. Whatever is already at the target is removed first, so a copy from
-# an older install or a link to a renamed skill never lingers.
-function AiDeps()
+# A junction, not a symlink, so no administrator rights are needed. Whatever is already at the target
+# is removed first, so a copy from an older install or a link to a renamed skill never lingers.
+function Skills()
 {
-  Info "install ai deps for windows"
-
-  # install claude/codex/dsh
-  Harness
-
-  # install ./skills
-  Info "install skills for windows"
-
   # The repository root is the parent of `inst/`, where this file lives.
   $sourceDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'skills'
 
@@ -831,6 +821,17 @@ function AiDeps()
       Info "link '$($skill.FullName)' to '$target' - done"
     }
   }
+}
+
+# Install the agent CLIs and the skills in `skills/`: the Windows counterpart of `ai_deps` in
+# `inst/install.sh`.
+function AiDeps()
+{
+  # install claude/codex/dsh
+  Harness
+
+  # install ./skills
+  Skills
 }
 
 # Delete whatever sits at `$path` without ever following a link. `Remove-Item -Recurse` on a directory
