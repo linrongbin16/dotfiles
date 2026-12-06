@@ -194,6 +194,20 @@ _harness() {
   install "curl -fsSL https://claude.ai/install.sh | bash" "claude"
   install "curl -fsSL https://chatgpt.com/codex/install.sh | sh" "codex"
   install "npm install -g --prefix \"$HOME/.local\" @deepseek-ai/dsh" "dsh"
+
+  # Claude Code reads `~/.claude/CLAUDE.md` as user memory: import the
+  # instruction file kept in this checkout, once. `@~` imports are expanded by
+  # the CLI, so the line does not depend on the absolute path of `$HOME`.
+  local claude_md="$HOME/.claude/CLAUDE.md"
+  mkdir -p "$HOME/.claude"
+  if ! grep -qxF '@~/.dotfiles/claude/CLAUDE.md' "$claude_md" 2>/dev/null; then
+    # `>>` on an unterminated last line would glue the import onto it, where it
+    # stops being an import.
+    if [ -s "$claude_md" ] && [ -n "$(tail -c 1 "$claude_md")" ]; then
+      printf '\n' >>"$claude_md"
+    fi
+    printf '%s\n' '@~/.dotfiles/claude/CLAUDE.md' >>"$claude_md"
+  fi
 }
 
 ai_deps() {
