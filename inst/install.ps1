@@ -688,13 +688,28 @@ function AddImportLine([string]$path, [string]$line)
 # and `Skills` walks a skill's agents from it.
 $script:SkillAgentNames = @('dsh', 'codex', 'claude')
 
-# Install claude/codex/dsh and wire each agent's instruction file.
+# Install claude/codex/dsh/pnpm and wire each agent's instruction file.
 function Harness()
 {
-  # claude lands in `~/.local/bin` and leaves PATH alone; dsh is installed with `--prefix` pointing
-  # there. Add it first, so the probes look at the directory the installs land in.
+  # claude lands in `~/.local/bin` and leaves PATH alone; pnpm and dsh are installed with `--prefix`
+  # pointing there. Add it first, so the probes look at the directory the installs land in.
   $localBin = Join-Path $env:USERPROFILE '.local\bin'
   AddProcessPathEntry -dir $localBin
+
+  # pnpm: npm is the route pnpm documents for Windows, where the standalone `.exe` may be blocked by
+  # Defender. On Windows the shims land directly in the prefix, so `pnpm` ends up in `~/.local/bin`.
+  if (TestCommand 'pnpm')
+  {
+    SkipInfo 'pnpm'
+  } else
+  {
+    $command = "npm install -g --prefix '$localBin' pnpm"
+    InvokeChecked -command $command -action "install 'pnpm' with command: '$command'"
+    if (-not (TestCommand 'pnpm'))
+    {
+      throw "ran the pnpm installer but 'pnpm' is not usable (expected '$localBin')"
+    }
+  }
 
   if (TestCommand 'claude')
   {
