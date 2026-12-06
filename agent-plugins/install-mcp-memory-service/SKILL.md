@@ -14,23 +14,46 @@ uv tool dir --bin
 
 `[sqlite]` 提供用于本地语义搜索的 ONNX 嵌入依赖。将 `uv tool dir --bin` 输出目录下的 `memory`（Windows 为 `memory.exe`）绝对路径。 [上游安装文档](https://github.com/doobidoo/mcp-memory-service#readme)
 
-## 配置 Codex 的 stdio MCP
+## 配置 Claude Code 的 stdio MCP
 
-在 `~/.codex/config.toml`（若设置了 `CODEX_HOME`，则使用该目录下的 `config.toml`）中添加或更新同名表。已有同名 HTTP 注册时，移除原表的 `url` 和 HTTP 专用字段。以下是已验证的 Linux 配置。迁移时将 `MCP_MEMORY_SQLITE_PATH` 指向原有数据库。首次安装时，Linux 默认路径为 `~/.local/share/mcp-memory/sqlite_vec.db`，其他平台可省略该变量以使用默认路径。
+上游 README 的 Claude Code 段落给出的是 `claude mcp add memory -- memory server`。这条命令不带 `-s`，默认写入 local scope，只在执行命令时的目录生效；它也不带 env，依赖 PATH 和 shell 环境变量。以下命令改为 user scope，所有项目可用，并写明 SQLite 配置，不依赖 Claude 的启动方式。以下是已验证的 Linux 配置：
 
-```toml
-[mcp_servers.mcp-memory-service]
-command = "/home/linro/.local/bin/memory"
-args = ["server"]
-startup_timeout_sec = 30
-
-[mcp_servers.mcp-memory-service.env]
-MCP_MEMORY_STORAGE_BACKEND = "sqlite_vec"
-MCP_MEMORY_SQLITE_PATH = "/home/linro/.local/share/mcp-memory/sqlite_vec.db"
-MCP_MEMORY_SQLITE_PRAGMAS = "busy_timeout=15000,cache_size=20000"
+```sh
+claude mcp add -s user memory \
+  -e MCP_MEMORY_STORAGE_BACKEND=sqlite_vec \
+  -e MCP_MEMORY_SQLITE_PATH="$HOME/.local/share/mcp-memory/sqlite_vec.db" \
+  -e MCP_MEMORY_SQLITE_PRAGMAS=busy_timeout=15000,cache_size=20000 \
+  -- "$HOME/.local/bin/memory" server
 ```
 
-把示例中的绝对路径换成目标机器的路径。Codex 会以 `memory server` 启动 stdio 子进程。MCP Memory Service 13.2.2 的 `mcp-memory-server` 入口启动的是 Streamable HTTP。 [Codex MCP 配置文档](https://developers.openai.com/codex/mcp)
+shell 会把 `$HOME` 展开成当前用户的主目录，配置中保存的是展开后的绝对路径。`MCP_MEMORY_SQLITE_PATH` 与 Codex 配置指向同一个数据库，Claude 和 Codex 共享记忆。命令会写入 `~/.claude.json` 顶层的 `mcpServers.memory`。已有同名注册时先移除，否则 `add` 会报错；local scope 的同名注册还会覆盖 user scope：
+
+```sh
+claude mcp remove memory -s local   # 在原先执行 add 的目录下运行
+claude mcp remove memory -s user
+```
+
+### 验证
+
+```sh
+claude mcp get memory
+```
+
+确认输出显示 `Scope: User config`、`Type: stdio` 和 `Status: ✔ Connected`。重启 Claude Code，用 `/mcp` 确认能发现记忆工具，再调用 `memory_health`，确认结果中 `backend` 为 `sqlite-vec`。
+
+## 配置 Codex 的 stdio MCP
+
+```sh
+codex mcp add mcp-memory-service \
+  --env MCP_MEMORY_STORAGE_BACKEND=sqlite_vec \
+  --env MCP_MEMORY_SQLITE_PATH="$HOME/.local/share/mcp-memory/sqlite_vec.db" \
+  --env MCP_MEMORY_SQLITE_PRAGMAS=busy_timeout=15000,cache_size=20000 \
+  -- "$HOME/.local/bin/memory" server
+```
+
+命令写入 `~/.codex/config.toml`（若设置了 `CODEX_HOME`，则写入该目录下的 `config.toml`）中的 `[mcp_servers.mcp-memory-service]` 表，shell 展开 `$HOME` 后保存为绝对路径。已有同名注册（包括 HTTP 注册）时，整张表会被替换，原有的 `url` 等字段一并移除。迁移时将 `MCP_MEMORY_SQLITE_PATH` 指向原有数据库。首次安装时，Linux 默认路径为 `~/.local/share/mcp-memory/sqlite_vec.db`，其他平台可省略该变量以使用默认路径。
+
+Codex 会以 `memory server` 启动 stdio 子进程。MCP Memory Service 13.2.2 的 `mcp-memory-server` 入口启动的是 Streamable HTTP。启动超时 `startup_timeout_sec` 默认 30 秒，服务实测约 2.5 秒完成初始化，无需设置。 [Codex MCP 配置文档](https://developers.openai.com/codex/mcp)
 
 ### 验证
 
