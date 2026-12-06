@@ -188,30 +188,11 @@ $(find "$source_dir" -mindepth 1 -maxdepth 1 -type d)
 EOF
 }
 
-# The three agent CLIs, each installed the way its own README recommends for
-# Linux and macOS:
-#
-# - claude: https://github.com/anthropics/claude-code#get-started
-# - codex:  https://github.com/openai/codex#installing-and-running-codex-cli
-# - dsh:    https://github.com/deepseek-ai/deepseek-harness#run-from-npm
-#
-# macOS runs the same `curl | sh` installers as Linux. `brew` is not used even
-# where a README lists it: a Homebrew copy of the same tool is a second install
-# that only Homebrew can update, and it would shadow the one below.
-#
-# All three land in `~/.local/bin`, which is not on PATH inside the installer,
-# so add it the way `rust_deps` adds `~/.cargo/bin`.
+# Install claude/codex/dsh `~/.local/bin`
 _harness() {
   export PATH="$HOME/.local/bin:$PATH"
-
   install "curl -fsSL https://claude.ai/install.sh | bash" "claude"
   install "curl -fsSL https://chatgpt.com/codex/install.sh | sh" "codex"
-
-  # The README shows `npx @deepseek-ai/dsh web`, which leaves nothing behind to
-  # run again. Installing that same package globally is what leaves a `dsh` on
-  # PATH, which `agent_home` and the `install-dsh-plugins` skill expect.
-  # `--prefix` keeps it in `~/.local` beside the other two instead of a
-  # root-owned prefix that would need `sudo`.
   install "npm install -g --prefix \"$HOME/.local\" @deepseek-ai/dsh" "dsh"
 }
 
