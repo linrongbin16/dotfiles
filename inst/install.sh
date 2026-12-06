@@ -121,7 +121,7 @@ rust_deps() {
 }
 
 # Directory each agent reads its skills from.
-skills_dir() {
+_skills_dir() {
   local home
   home="$(agent_home "$1")" || return 1
   printf '%s/skills' "$home"
@@ -134,7 +134,7 @@ skills_dir() {
 #   for every agent.
 # - `install-dsh-plugins` documents `dsh plugin` and the dsh profile layout, none
 #   of which exists for the other two.
-skills_agents() {
+_skills_agents() {
   case "$1" in
   install-skills-list) printf '%s\n' dsh codex claude ;;
   install-dsh-plugins) printf '%s\n' dsh ;;
@@ -145,7 +145,7 @@ skills_agents() {
 # Link the skills in `skills/` into every agent's skill directory. A link keeps
 # every agent reading this checkout, so editing a skill here takes effect without
 # reinstalling, and an updated skill never leaves a stale copy behind.
-skills() {
+_skills() {
   local source_dir="$DOTFILES_HOME/skills"
 
   if [ ! -d "$source_dir" ]; then
@@ -160,7 +160,7 @@ skills() {
     [ -n "$skill" ] || continue
 
     name="$(basename "$skill")"
-    if ! agents="$(skills_agents "$name")"; then
+    if ! agents="$(_skills_agents "$name")"; then
       info "'$name' is not assigned to any agent, skip..."
       continue
     fi
@@ -169,7 +169,7 @@ skills() {
     # expansion would be one word under zsh, and this loop's stdin is the
     # directory list fed in below.
     while IFS= read -r agent <&3; do
-      target_dir="$(skills_dir "$agent")"
+      target_dir="$(_skills_dir "$agent")"
       target="$target_dir/$name"
       mkdir -p "$target_dir"
 
@@ -186,6 +186,17 @@ skills() {
   done 4<<EOF
 $(find "$source_dir" -mindepth 1 -maxdepth 1 -type d)
 EOF
+}
+
+_harness() {
+
+}
+
+ai_deps() {
+  # install claude/codex/dsh
+
+  # install ./skills
+  _skills
 }
 
 prompt_deps() {
@@ -257,7 +268,7 @@ main() {
   python_deps
   go_deps
   rust_deps
-  skills
+  ai_deps
   prompt_deps
   git_configs
   ghostty_configs
