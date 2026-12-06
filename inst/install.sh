@@ -194,6 +194,9 @@ _harness() {
   install "curl -fsSL https://claude.ai/install.sh | bash" "claude"
   install "curl -fsSL https://chatgpt.com/codex/install.sh | sh" "codex"
   install "npm install -g --prefix \"$HOME/.local\" @deepseek-ai/dsh" "dsh"
+  # ctx7 needs no install (its README: `npx ctx7`), so this only warms the npx
+  # cache; there is no global package to keep in step.
+  install "npx -y ctx7@latest --version" "ctx7"
 }
 
 ai_deps() {
