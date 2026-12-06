@@ -1,15 +1,13 @@
 # Bootstrap: make sure PowerShell 7 is installed, then hand over to `inst/install.ps1`.
 #
-# This script is the only one that may run under `powershell.exe` (Windows PowerShell 5.1), and it
-# does one thing there: install `pwsh.exe`. Everything else runs under PowerShell 7, because
-# `inst/install.ps1` starts with `#Requires -Version 7.0` and refuses to run anywhere else.
+# This script is the only one that may run under `powershell.exe` (5.1), and it does one thing there:
+# install `pwsh.exe`.
 
-# A failing cmdlet (a bad path, a failed download, a missing command) aborts the installation
-# instead of being printed and then silently ignored.
+# A failing cmdlet aborts the installation instead of being printed and then silently ignored.
 $ErrorActionPreference = 'Stop'
 
-# The arguments this script was called with, so `InvokeInstaller` can forward them verbatim
-# (`$args` is per-function inside a function body, and would only see its own extra arguments).
+# The arguments this script was called with, so `InvokeInstaller` can forward them verbatim (`$args`
+# is per-function inside a function body).
 $scriptArgs = @($args)
 
 function Info([string]$content)
@@ -19,12 +17,9 @@ function Info([string]$content)
 
 # Whether `$exe` is a usable `pwsh.exe`, i.e. one that answers with a PowerShell version number.
 #
-# `Get-Command` alone is not enough: a winget / Microsoft Store install registers an *app execution
-# alias* in `%LOCALAPPDATA%\Microsoft\WindowsApps`, a reparse point that `Get-Command` reports even
-# when the package behind it is gone, in which case running it opens the Store instead of a shell.
-# Requiring a bare number back (rather than an exit code) is what tells a PowerShell from a binary
-# that merely accepted the flags: `cmd.exe` exits 0 on them, and a path that does not exist leaves
-# `$LASTEXITCODE` at whatever the previous command set.
+# `Get-Command` is not enough: an *app execution alias* registered by winget is reported even when the
+# package behind it is gone. Requiring a bare number back (rather than an exit code) is what tells a
+# PowerShell from a binary that merely accepted the flags.
 function TestPwsh([string]$exe)
 {
   $previous = $ErrorActionPreference
@@ -39,10 +34,8 @@ function TestPwsh([string]$exe)
   return $LASTEXITCODE -eq 0 -and "$version" -match '^\d+$'
 }
 
-# The `pwsh.exe` to run `inst/install.ps1` with, or `$null` when there is none.
-#
-# The well-known locations cover a fresh install: it updates the *user* PATH, which this process does
-# not pick up.
+# The `pwsh.exe` to run `inst/install.ps1` with, or `$null` when there is none. The well-known
+# locations cover a fresh install, which updates the *user* PATH this process does not pick up.
 function ResolvePwsh()
 {
   $exe = Get-Command -Name "pwsh.exe" -CommandType Application -ErrorAction SilentlyContinue |
@@ -68,10 +61,8 @@ function ResolvePwsh()
 
 # Install PowerShell 7 through winget unless `pwsh.exe` already works.
 #
-# `--no-upgrade` keeps this an *installation*, not an upgrade: an older 7.x that already runs is left
-# alone, the same "already there, leave it alone" rule the rest of the installation follows.
-# `--source winget` keeps it from picking a same-named package out of the msstore source, which
-# would ask for a Microsoft Store account.
+# `--no-upgrade` keeps this an installation, not an upgrade; `--source winget` keeps it from picking a
+# same-named package out of the msstore source.
 function InstallPwsh()
 {
   if (-not (Get-Command -Name "winget.exe" -CommandType Application -ErrorAction SilentlyContinue))
@@ -92,10 +83,8 @@ function InstallPwsh()
     $ErrorActionPreference = $previous
   }
 
-  # 0 is "installed"; -1978335135 (0x8A150061, `APPINSTALLER_CLI_ERROR_UPDATE_NOT_APPLICABLE`) is
-  # "the package version is already installed, installation cancelled". The second one turns up when
-  # winget sees a Microsoft.PowerShell that this process cannot find on PATH -- an ARM64 machine with
-  # an x64 7.x, say -- so it means "there is one, go find it", not "this failed".
+  # 0 is "installed"; -1978335135 is "the package version is already installed, installation
+  # cancelled", which means "there is one, go find it", not "this failed".
   if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne -1978335135)
   {
     throw "winget failed to install 'Microsoft.PowerShell' (exit ${LASTEXITCODE})"
@@ -105,9 +94,8 @@ function InstallPwsh()
 
 # Run `inst/install.ps1` under `pwsh.exe` and exit with its code.
 #
-# `-NoProfile`: the profile of a fresh machine is not configured yet (this very script writes it),
-# and one left over from an earlier installation would source `dotfiles.ps1` into the installer.
-# Extra arguments are passed through, so `install.ps1 -Foo` reaches the real script.
+# `-NoProfile`: the profile of a fresh machine is not configured yet, and one left over from an
+# earlier installation would source `dotfiles.ps1` into the installer.
 function InvokeInstaller([string]$pwsh)
 {
   $installer = Join-Path $PSScriptRoot "inst\install.ps1"
@@ -123,12 +111,9 @@ function InvokeInstaller([string]$pwsh)
 
 try
 {
-  # Everything below (and in `inst/install.ps1`) resolves paths relative to the checkout, so it must
-  # not depend on where the caller happened to be.
-  #
-  # `Push-Location` rather than `Set-Location`: this script exits from `InvokeInstaller`, and a
-  # `Set-Location` would take effect in the *caller's* session too. `-LiteralPath`: a checkout whose
-  # path contains `[` would otherwise be read as a wildcard.
+  # Everything below resolves paths relative to the checkout, so it must not depend on where the
+  # caller happened to be. `Push-Location` rather than `Set-Location`: this script exits from
+  # `InvokeInstaller`, and a `Set-Location` would take effect in the caller's session too.
   Push-Location -LiteralPath $PSScriptRoot
   try
   {
