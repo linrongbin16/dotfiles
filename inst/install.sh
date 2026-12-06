@@ -229,9 +229,13 @@ _harness() {
   fi
 
   # Install context7 for Claude Code and Codex as CLI + skills, not MCP servers.
-  # `--yes` keeps it non-interactive.
-  npx -y ctx7@latest setup --claude --cli --yes
-  npx -y ctx7@latest setup --codex --cli --yes
+  # `ctx7 setup` signs in with a browser device code unless ctx7 already holds
+  # credentials, so only run it where someone can approve that code: CI has no
+  # one to do it, and the install would wait there until the code expires.
+  if [ -t 0 ]; then
+    npx -y ctx7@latest setup --claude --cli --yes
+    npx -y ctx7@latest setup --codex --cli --yes
+  fi
 }
 
 ai_deps() {
