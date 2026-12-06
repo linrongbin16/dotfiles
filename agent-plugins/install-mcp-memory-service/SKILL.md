@@ -14,6 +14,21 @@ uv tool dir --bin
 
 `[sqlite]` 提供用于本地语义搜索的 ONNX 嵌入依赖。将 `uv tool dir --bin` 输出目录下的 `memory`（Windows 为 `memory.exe`）绝对路径。 [上游安装文档](https://github.com/doobidoo/mcp-memory-service#readme)
 
+## 设置 shell 环境变量
+
+把以下环境变量加入 `~/.zshrc` 和 `~/.bashrc`，取值与下文 MCP 配置中的 env 保持一致：
+
+```sh
+# mcp-memory-service
+export MCP_ALLOW_ANONYMOUS_ACCESS=true
+export MCP_MEMORY_STORAGE_BACKEND=sqlite_vec
+export MCP_MEMORY_SQLITE_PATH="$HOME/.local/share/mcp-memory/sqlite_vec.db"
+export MCP_MEMORY_SQLITE_PRAGMAS="journal_mode=WAL,busy_timeout=15000,cache_size=20000"
+export MCP_EMBEDDING_MODEL=paraphrase-multilingual-MiniLM-L12-v2
+```
+
+在 shell 中直接运行 `memory`（如 `memory server --http`、`memory status`）以及从 shell 启动的 hooks 和客户端会读取这些变量，访问与 MCP 客户端相同的数据库和嵌入模型。`MCP_ALLOW_ANONYMOUS_ACCESS=true` 只影响 HTTP 模式，允许本机客户端不带 API key 访问。MCP 配置中的 env 仍需写全：从 IDE、桌面应用或 systemd 启动的客户端不会读取 shell 配置文件。修改后执行 `source ~/.zshrc`（或 `source ~/.bashrc`），或重新打开终端。
+
 ## 配置 Claude Code 的 stdio MCP
 
 上游 README 的 Claude Code 段落给出的是 `claude mcp add memory -- memory server`。这条命令不带 `-s`，默认写入 local scope，只在执行命令时的目录生效；它也不带 env，依赖 PATH 和 shell 环境变量。以下命令改为 user scope，所有项目可用，并写明 SQLite 配置，不依赖 Claude 的启动方式。以下是已验证的 Linux 配置：
