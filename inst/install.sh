@@ -120,6 +120,52 @@ rust_deps() {
   install "bob use stable </dev/null | cat" "nvim"
 }
 
+# Link the skills in `skills/` into every agent's skill directory. A link keeps
+# every agent reading this checkout, so editing a skill here takes effect without
+# reinstalling, and an updated skill never leaves a stale copy behind.
+skills() {
+  local source_dir="$DOTFILES_HOME/skills"
+
+  if [ ! -d "$source_dir" ]; then
+    info "'$source_dir' is not a directory, skip..."
+    return 0
+  fi
+
+  local skill name agents agent target_dir target
+  while IFS= read -r skill <&4; do
+    # `find` prints nothing when the directory only holds `.gitkeep`, and the
+    # here-string below then yields one empty line.
+    [ -n "$skill" ] || continue
+
+    name="$(basename "$skill")"
+    if ! agents="$(skills_agents "$name")"; then
+      info "'$name' is not assigned to any agent, skip..."
+      continue
+    fi
+
+    # `${agents}` is newline-separated and is read on another fd: an unquoted
+    # expansion would be one word under zsh, and this loop's stdin is the
+    # directory list fed in below.
+    while IFS= read -r agent <&3; do
+      target_dir="$(skills_dir "$agent")"
+      target="$target_dir/$name"
+      mkdir -p "$target_dir"
+
+      # Clear whatever is already there (a copy from an older install, or a stale
+      # link) so the new link always wins. `rm -rf` on a link removes the link
+      # itself, not the directory it points at, so the checkout is never touched.
+      if [ -e "$target" ] || [ -L "$target" ]; then
+        rm -rf "$target"
+      fi
+
+      ln -s "$skill" "$target"
+      info "link '$skill' to '$target' - done"
+    done 3<<<"$agents"
+  done 4<<EOF
+$(find "$source_dir" -mindepth 1 -maxdepth 1 -type d)
+EOF
+}
+
 prompt_deps() {
   # git-prompt
   mkdir -p "$HOME/.config"
@@ -187,52 +233,6 @@ skills_agents() {
   esac
 }
 
-# Link the skills in `skills/` into every agent's skill directory. A link keeps
-# every agent reading this checkout, so editing a skill here takes effect without
-# reinstalling, and an updated skill never leaves a stale copy behind.
-skills() {
-  local source_dir="$DOTFILES_HOME/skills"
-
-  if [ ! -d "$source_dir" ]; then
-    info "'$source_dir' is not a directory, skip..."
-    return 0
-  fi
-
-  local skill name agents agent target_dir target
-  while IFS= read -r skill <&4; do
-    # `find` prints nothing when the directory only holds `.gitkeep`, and the
-    # here-string below then yields one empty line.
-    [ -n "$skill" ] || continue
-
-    name="$(basename "$skill")"
-    if ! agents="$(skills_agents "$name")"; then
-      info "'$name' is not assigned to any agent, skip..."
-      continue
-    fi
-
-    # `${agents}` is newline-separated and is read on another fd: an unquoted
-    # expansion would be one word under zsh, and this loop's stdin is the
-    # directory list fed in below.
-    while IFS= read -r agent <&3; do
-      target_dir="$(skills_dir "$agent")"
-      target="$target_dir/$name"
-      mkdir -p "$target_dir"
-
-      # Clear whatever is already there (a copy from an older install, or a stale
-      # link) so the new link always wins. `rm -rf` on a link removes the link
-      # itself, not the directory it points at, so the checkout is never touched.
-      if [ -e "$target" ] || [ -L "$target" ]; then
-        rm -rf "$target"
-      fi
-
-      ln -s "$skill" "$target"
-      info "link '$skill' to '$target' - done"
-    done 3<<<"$agents"
-  done 4<<EOF
-$(find "$source_dir" -mindepth 1 -maxdepth 1 -type d)
-EOF
-}
-
 profile_configs() {
   local line='[ -f ~/.dotfiles/dotfiles.sh ] && source ~/.dotfiles/dotfiles.sh'
   local zshrc="$HOME/.zshrc"
@@ -257,8 +257,8 @@ main() {
   python_deps
   go_deps
   rust_deps
-  prompt_deps
   skills
+  prompt_deps
   git_configs
   ghostty_configs
   profile_configs
