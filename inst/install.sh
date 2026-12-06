@@ -207,10 +207,6 @@ _harness() {
     printf '%s\n' "$claude_import" >>"$claude_md"
   fi
 
-  # Install context7 for Claude Code as CLI + skills, not an MCP server.
-  # `--yes` keeps it non-interactive.
-  npx -y ctx7@latest setup --claude --cli --yes
-
   # Setup `~/.codex/AGENTS.md` with an import of this checkout's `codex/AGENTS.md`
   local codex_md="$HOME/.codex/AGENTS.md" codex_import="@$DOTFILES_HOME/codex/AGENTS.md"
   mkdir -p "$HOME/.codex"
@@ -231,6 +227,11 @@ _harness() {
   if [ ! -s "$dsh_md" ]; then
     cp "$dsh_agents" "$dsh_md"
   fi
+
+  # Install context7 for Claude Code and Codex as CLI + skills, not MCP servers.
+  # `--yes` keeps it non-interactive.
+  npx -y ctx7@latest setup --claude --cli --yes
+  npx -y ctx7@latest setup --codex --cli --yes
 }
 
 ai_deps() {
