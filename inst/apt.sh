@@ -24,6 +24,33 @@ install_gh() {
     sudo apt install gh -y
 }
 
+install_difftastic() {
+  # https://github.com/Wilfred/difftastic/releases
+  local bin
+  bin="$HOME/.local/bin/difft"
+
+  # The release archives are named by Rust target triple, not by
+  # `$DOTFILES_ARCH`.
+  local target
+  case "$DOTFILES_ARCH" in
+  amd64) target="x86_64-unknown-linux-gnu" ;;
+  arm64) target="aarch64-unknown-linux-gnu" ;;
+  *)
+    info "no difftastic build for arch '$DOTFILES_ARCH', skip..."
+    return 0
+    ;;
+  esac
+
+  local tag tmp
+  tag="$(basename "$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/Wilfred/difftastic/releases/latest)")"
+  tmp="$(mktemp -d)"
+  curl -fsSL "https://github.com/Wilfred/difftastic/releases/download/${tag}/difft-${tag}-${target}.tar.gz" -o "$tmp/difft.tar.gz"
+  tar -xzf "$tmp/difft.tar.gz" -C "$tmp"
+  mkdir -p "$HOME/.local/bin"
+  install -m 755 "$tmp/difft" "$bin"
+  rm -rf "$tmp"
+}
+
 install_go() {
   sudo add-apt-repository -y ppa:longsleep/golang-backports
   sudo apt update
@@ -76,6 +103,7 @@ sudo apt-get install -q -y libssl-dev openssl openssh-client openssh-server
 
 # git
 install "install_gh" "gh"
+install "install_difftastic" "difft"
 
 # cli tools
 sudo apt-get install -q -y curl wget gzip 7zip unzip xsel xclip
