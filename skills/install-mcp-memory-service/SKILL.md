@@ -22,12 +22,11 @@ uv tool dir --bin
 # mcp-memory-service
 export MCP_ALLOW_ANONYMOUS_ACCESS=true
 export MCP_MEMORY_STORAGE_BACKEND=sqlite_vec
-export MCP_MEMORY_SQLITE_PATH="$HOME/.local/share/mcp-memory/sqlite_vec.db"
 export MCP_MEMORY_SQLITE_PRAGMAS="journal_mode=WAL,busy_timeout=15000,cache_size=20000"
 export MCP_EMBEDDING_MODEL=paraphrase-multilingual-MiniLM-L12-v2
 ```
 
-在 shell 中直接运行 `memory`（如 `memory server --http`、`memory status`）以及从 shell 启动的 hooks 和客户端会读取这些变量，访问与 MCP 客户端相同的数据库和嵌入模型。`MCP_ALLOW_ANONYMOUS_ACCESS=true` 只影响 HTTP 模式，允许本机客户端不带 API key 访问。MCP 配置中的 env 仍需写全：从 IDE、桌面应用或 systemd 启动的客户端不会读取 shell 配置文件。修改后执行 `source ~/.zshrc`（或 `source ~/.bashrc`），或重新打开终端。
+在 shell 中直接运行 `memory`（如 `memory server --http`、`memory status`）以及从 shell 启动的 hooks 和客户端会读取这些变量，访问与 MCP 客户端相同的数据库和嵌入模型。`MCP_ALLOW_ANONYMOUS_ACCESS=true` 只影响 HTTP 模式，允许本机客户端不带 API key 访问。MCP 配置中的 env 仍需写全：从 IDE、桌面应用或 systemd 启动的客户端不会读取 shell 配置文件。修改后执行 `source ~/.zshrc`（或 `source ~/.bashrc`），或重新打开终端。这里不设置数据库路径，服务按平台默认存放：Linux 为 `~/.local/share/mcp-memory/sqlite_vec.db`，macOS 为 `~/Library/Application Support/mcp-memory/sqlite_vec.db`，Windows 为 `%LOCALAPPDATA%\mcp-memory\sqlite_vec.db`，目录在首次启动时自动创建。
 
 ## 配置 Claude Code 的 stdio MCP
 
@@ -36,13 +35,12 @@ export MCP_EMBEDDING_MODEL=paraphrase-multilingual-MiniLM-L12-v2
 ```sh
 claude mcp add -s user memory \
   -e MCP_MEMORY_STORAGE_BACKEND=sqlite_vec \
-  -e MCP_MEMORY_SQLITE_PATH="$HOME/.local/share/mcp-memory/sqlite_vec.db" \
   -e MCP_MEMORY_SQLITE_PRAGMAS=journal_mode=WAL,busy_timeout=15000,cache_size=20000 \
   -e MCP_EMBEDDING_MODEL=paraphrase-multilingual-MiniLM-L12-v2 \
   -- "$HOME/.local/bin/memory" server
 ```
 
-shell 会把 `$HOME` 展开成当前用户的主目录，配置中保存的是展开后的绝对路径。`MCP_MEMORY_SQLITE_PATH` 与 Codex 配置指向同一个数据库，Claude 和 Codex 共享记忆。共享同一数据库的所有客户端须使用相同的 `MCP_EMBEDDING_MODEL`：服务默认的 `all-MiniLM-L6-v2` 与 `paraphrase-multilingual-MiniLM-L12-v2` 同为 384 维，混用不会报错，但两者的向量不可比，语义搜索会失准；后者支持中文。`journal_mode=WAL` 允许多个进程同时读、一个进程写，`busy_timeout` 决定写入方等待锁的毫秒数。命令会写入 `~/.claude.json` 顶层的 `mcpServers.memory`。已有同名注册时先移除，否则 `add` 会报错；local scope 的同名注册还会覆盖 user scope：
+shell 会把 `$HOME` 展开成当前用户的主目录，配置中保存的是展开后的绝对路径。数据库用平台默认路径（见上文），与 Codex 配置指向同一个库，Claude 和 Codex 共享记忆。共享同一数据库的所有客户端须使用相同的 `MCP_EMBEDDING_MODEL`：服务默认的 `all-MiniLM-L6-v2` 与 `paraphrase-multilingual-MiniLM-L12-v2` 同为 384 维，混用不会报错，但两者的向量不可比，语义搜索会失准；后者支持中文。`journal_mode=WAL` 允许多个进程同时读、一个进程写，`busy_timeout` 决定写入方等待锁的毫秒数。命令会写入 `~/.claude.json` 顶层的 `mcpServers.memory`。已有同名注册时先移除，否则 `add` 会报错；local scope 的同名注册还会覆盖 user scope：
 
 ```sh
 claude mcp remove memory -s local   # 在原先执行 add 的目录下运行
@@ -62,13 +60,12 @@ claude mcp get memory
 ```sh
 codex mcp add mcp-memory-service \
   --env MCP_MEMORY_STORAGE_BACKEND=sqlite_vec \
-  --env MCP_MEMORY_SQLITE_PATH="$HOME/.local/share/mcp-memory/sqlite_vec.db" \
   --env MCP_MEMORY_SQLITE_PRAGMAS=journal_mode=WAL,busy_timeout=15000,cache_size=20000 \
   --env MCP_EMBEDDING_MODEL=paraphrase-multilingual-MiniLM-L12-v2 \
   -- "$HOME/.local/bin/memory" server
 ```
 
-命令写入 `~/.codex/config.toml`（若设置了 `CODEX_HOME`，则写入该目录下的 `config.toml`）中的 `[mcp_servers.mcp-memory-service]` 表，shell 展开 `$HOME` 后保存为绝对路径。已有同名注册（包括 HTTP 注册）时，整张表会被替换，原有的 `url` 等字段一并移除。迁移时将 `MCP_MEMORY_SQLITE_PATH` 指向原有数据库。首次安装时，Linux 默认路径为 `~/.local/share/mcp-memory/sqlite_vec.db`，其他平台可省略该变量以使用默认路径。
+命令写入 `~/.codex/config.toml`（若设置了 `CODEX_HOME`，则写入该目录下的 `config.toml`）中的 `[mcp_servers.mcp-memory-service]` 表，shell 展开 `$HOME` 后保存为绝对路径。已有同名注册（包括 HTTP 注册）时，整张表会被替换，原有的 `url` 等字段一并移除。命令不指定数据库路径，服务使用平台默认位置（见「设置 shell 环境变量」），与 Claude、DSH 共用同一个库。
 
 Codex 会以 `memory server` 启动 stdio 子进程。MCP Memory Service 13.2.2 的 `mcp-memory-server` 入口启动的是 Streamable HTTP。启动超时 `startup_timeout_sec` 默认 30 秒，服务实测约 2.5 秒完成初始化，无需设置。 [Codex MCP 配置文档](https://developers.openai.com/codex/mcp)
 
@@ -95,14 +92,13 @@ DSH（DeepSeek Harness）用内置的 `@deepseek-ai/dsh-mcp-client` 连接 MCP �
         args: ['server']
         env:
           MCP_MEMORY_STORAGE_BACKEND: sqlite_vec
-          MCP_MEMORY_SQLITE_PATH: !!js process.env.HOME + '/.local/share/mcp-memory/sqlite_vec.db'
           MCP_MEMORY_SQLITE_PRAGMAS: "journal_mode=WAL,busy_timeout=15000,cache_size=20000"
           MCP_EMBEDDING_MODEL: paraphrase-multilingual-MiniLM-L12-v2
         startupTimeoutMs: 60000
         toolCallTimeoutMs: 120000
 ```
 
-`command` 必须是 `memory` 的绝对路径（`uv tool dir --bin` 下的 `memory`，Windows 为 `memory.exe`）：DSH 从桌面/GUI 或 systemd 启动时不读 shell 配置文件，`~/.local/bin` 未必在 `PATH` 中；DSH 也不展开 `$HOME` 和 `~`，因此用 `!!js` 在加载时拼出绝对路径，实际输出不同时按 `uv tool dir --bin` 修改。已有同名注册（`id: memory-mcp` 或 `serverName: memory`，包括按上游配置的 HTTP 条目）时原地替换，不要再追加：两条 `serverName` 相同的条目会让后加载的一条报错，同一条目也不要同时写在 profile 级和 home 级两层。`MCP_MEMORY_SQLITE_PATH` 与 Claude/Codex 指向同一个 `sqlite_vec.db`，三端共享记忆，且须使用相同的 `MCP_EMBEDDING_MODEL`。`startupTimeoutMs` 覆盖启动（含 ONNX 模型加载，DSH 的协商会先后起两次进程），`toolCallTimeoutMs` 覆盖单次工具调用；未设 `failOnStartupError`（默认 `false`）时服务启动失败不影响 DSH 启动，只是不出现 `mcp__memory__*` 工具。stdio 比 HTTP 多暴露 `memory_ingest`、`memory_harvest` 等本地工具（13.2.2 实测共 29 个）。
+`command` 必须是 `memory` 的绝对路径（`uv tool dir --bin` 下的 `memory`，Windows 为 `memory.exe`）：DSH 从桌面/GUI 或 systemd 启动时不读 shell 配置文件，`~/.local/bin` 未必在 `PATH` 中；DSH 也不展开 `$HOME` 和 `~`，因此用 `!!js` 在加载时拼出绝对路径，实际输出不同时按 `uv tool dir --bin` 修改。已有同名注册（`id: memory-mcp` 或 `serverName: memory`，包括按上游配置的 HTTP 条目）时原地替换，不要再追加：两条 `serverName` 相同的条目会让后加载的一条报错，同一条目也不要同时写在 profile 级和 home 级两层。env 与 Claude/Codex 一致，三端默认读写同一个数据库，共享记忆，且须使用相同的 `MCP_EMBEDDING_MODEL`。`startupTimeoutMs` 覆盖启动（含 ONNX 模型加载，DSH 的协商会先后起两次进程），`toolCallTimeoutMs` 覆盖单次工具调用；未设 `failOnStartupError`（默认 `false`）时服务启动失败不影响 DSH 启动，只是不出现 `mcp__memory__*` 工具。stdio 比 HTTP 多暴露 `memory_ingest`、`memory_harvest` 等本地工具（13.2.2 实测共 29 个）。
 
 ### 验证
 
