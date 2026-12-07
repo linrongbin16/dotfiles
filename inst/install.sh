@@ -132,11 +132,14 @@ _skills_dir() {
 #
 # - `install-skills-list` only records upstream repositories, so it is identical
 #   for every agent.
+# - `install-mcp-memory-service` registers the same stdio MCP server for all three
+#   clients, so it is identical for every agent too.
 # - `install-dsh-plugins` documents `dsh plugin` and the dsh profile layout, none
 #   of which exists for the other two.
 _skills_agents() {
   case "$1" in
   install-skills-list) printf '%s\n' dsh codex claude ;;
+  install-mcp-memory-service) printf '%s\n' dsh codex claude ;;
   install-dsh-plugins) printf '%s\n' dsh ;;
   *) return 1 ;;
   esac

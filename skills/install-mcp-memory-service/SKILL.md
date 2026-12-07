@@ -82,19 +82,7 @@ codex mcp get mcp-memory-service
 
 ## 配置 DSH 的 stdio MCP
 
-DSH（DeepSeek Harness）用内置的 `@deepseek-ai/dsh-mcp-client` 连接 MCP 服务器。服务器写在 profile 的 patch 层 `$DSH_HOME/profiles/<profile>/cordis.patch.yml` 中（`$DSH_HOME` 默认为 `~/.dsh`）：该文件是一个顶层 YAML 数组，保留已有条目，向其中追加一条 `insert` 条目。与上文 Claude/Codex 一样用 `memory server` 的 stdio 形态，并复用同一组 env，从而共享同一个数据库和嵌入模型。
-
-> 上游仓库 `dsh/README.md` 给的是 `streamable-http`（需先常驻 `memory server --http`）；本 Skill 统一改用 stdio，与 Claude/Codex 保持一致、无需常驻服务。stdio 还会多暴露 `memory_ingest`、`memory_harvest` 等仅本地工具（13.2.2 实测共 29 个工具）。
-
-先检查是否已有同名注册（包括按上游配置的 HTTP 条目，其 `id` 同样是 `memory-mcp`）：
-
-```sh
-grep -sn 'memory-mcp\|serverName: memory' "${DSH_HOME:-$HOME/.dsh}"/cordis.patch.yml "${DSH_HOME:-$HOME/.dsh}"/profiles/*/cordis.patch.yml
-```
-
-已有条目时原地替换，不要再追加：两条 `serverName` 相同的条目会让后加载的一条在加载时报错。同一条目也不要同时写在 profile 级和 home 级两层。
-
-将以下条目追加到 `$DSH_HOME/profiles/<profile>/cordis.patch.yml`（`<profile>` 例如 `web`；仅对该 profile 生效，写到 `$DSH_HOME/cordis.patch.yml` 则对所有 profile 生效）：
+DSH（DeepSeek Harness）用内置的 `@deepseek-ai/dsh-mcp-client` 连接 MCP 服务器。上游 `dsh/README.md` 给的是 `streamable-http`（需先常驻 `memory server --http`）；本 Skill 统一改用 `memory server` 的 stdio，与 Claude/Codex 保持一致、无需常驻服务，并复用同一组 env 共享同一个数据库和嵌入模型。服务器写在 profile 的 patch 层 `$DSH_HOME/profiles/<profile>/cordis.patch.yml`（`$DSH_HOME` 默认 `~/.dsh`）：该文件是顶层 YAML 数组，保留已有条目、追加一条 `insert`（`<profile>` 例如 `web`；写到 `$DSH_HOME/cordis.patch.yml` 则对所有 profile 生效）：
 
 ```yaml
 - insert:
@@ -114,22 +102,12 @@ grep -sn 'memory-mcp\|serverName: memory' "${DSH_HOME:-$HOME/.dsh}"/cordis.patch
         toolCallTimeoutMs: 120000
 ```
 
-要点：
-
-- `command` 必须是 `memory` 的绝对路径（`uv tool dir --bin` 下的 `memory`，Windows 为 `memory.exe`）：DSH 从桌面/GUI 或 systemd 启动时不读 shell 配置文件，`~/.local/bin` 未必在 `PATH` 中。DSH 不展开 `$HOME` 和 `~`，因此用 `!!js` 表达式在加载时拼出绝对路径；也可以直接写成展开后的绝对路径。`uv tool dir --bin` 不是 `~/.local/bin` 时，按实际输出修改。
-- env 与 Claude/Codex 完全一致，`MCP_MEMORY_SQLITE_PATH` 指向同一个 `sqlite_vec.db`，三端共享记忆；共享库的所有客户端须用相同的 `MCP_EMBEDDING_MODEL`。DSH 的 stdio 桥接在启动子进程前会剥离名称匹配 `KEY|PASSWORD|SECRET|TOKEN`（不区分大小写）的变量和所有 `DSH_*` 变量，其余继承；本组变量都不含这些关键字。若上游功能还需要密钥，放进这条 `config.env`（可用 `!!js process.env.<NAME>` 引用），不要写死。
-- `startupTimeoutMs` 默认不设上限；设为 60 秒可防止启动挂起，同时给加载 ONNX 模型留出余量。DSH 的 stdio 协商会先启动一个临时探测进程，再启动正式进程，因此每次启动会加载两次模型。`toolCallTimeoutMs` 默认 60 秒，覆盖单次工具调用。
-- 未设置 `failOnStartupError`（默认 `false`，上游示例为 `true`）：memory 服务启动失败时 DSH 仍正常启动，只是不出现 `mcp__memory__*` 工具，并记录一条错误。
-- 可选静音：服务启动时会把 `WARNING ... Transformers not available`（可选 quality 重排器缺 `transformers`/`torch`）打到 stderr，DSH 会透传到启动日志，不影响核心检索（走 onnxruntime）；在 `env` 加 `LOG_LEVEL: ERROR` 可静音（会同时隐藏该服务的其它 WARNING）。
+`command` 必须是 `memory` 的绝对路径（`uv tool dir --bin` 下的 `memory`，Windows 为 `memory.exe`）：DSH 从桌面/GUI 或 systemd 启动时不读 shell 配置文件，`~/.local/bin` 未必在 `PATH` 中；DSH 也不展开 `$HOME` 和 `~`，因此用 `!!js` 在加载时拼出绝对路径，实际输出不同时按 `uv tool dir --bin` 修改。已有同名注册（`id: memory-mcp` 或 `serverName: memory`，包括按上游配置的 HTTP 条目）时原地替换，不要再追加：两条 `serverName` 相同的条目会让后加载的一条报错，同一条目也不要同时写在 profile 级和 home 级两层。`MCP_MEMORY_SQLITE_PATH` 与 Claude/Codex 指向同一个 `sqlite_vec.db`，三端共享记忆，且须使用相同的 `MCP_EMBEDDING_MODEL`。`startupTimeoutMs` 覆盖启动（含 ONNX 模型加载，DSH 的协商会先后起两次进程），`toolCallTimeoutMs` 覆盖单次工具调用；未设 `failOnStartupError`（默认 `false`）时服务启动失败不影响 DSH 启动，只是不出现 `mcp__memory__*` 工具。stdio 比 HTTP 多暴露 `memory_ingest`、`memory_harvest` 等本地工具（13.2.2 实测共 29 个）。
 
 ### 验证
 
-1. 合成配置确认条目已加载且只有一条（不启动服务；`!!js` 表达式在此原样显示，启动时才求值）：
+```sh
+dsh --profile web --dump-config | grep -A20 'id: memory-mcp'
+```
 
-   ```sh
-   dsh --profile web --dump-config | grep -A20 'id: memory-mcp'
-   ```
-
-2. 重启 DSH 宿主后新建会话，工具以 `mcp__memory__<tool>` 出现，例如 `mcp__memory__memory_health`；调用它确认返回 `backend` 为 `sqlite-vec`、`embedding_model` 为 `paraphrase-multilingual-MiniLM-L12-v2`。
-
-3. 回滚：从 `cordis.patch.yml` 删除该 `- insert` 条目并重启即可；改动前建议先备份该文件。
+确认合成配置里该条目只出现一次（`!!js` 表达式原样显示，启动时才求值）。重启 DSH 宿主后新建会话，调用 `mcp__memory__memory_health`，确认 `backend` 为 `sqlite-vec`、`embedding_model` 为 `paraphrase-multilingual-MiniLM-L12-v2`。回滚时删除该 `- insert` 条目并重启；改动前建议先备份该文件。
