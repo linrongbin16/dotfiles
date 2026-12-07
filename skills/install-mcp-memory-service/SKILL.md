@@ -24,9 +24,13 @@ export MCP_ALLOW_ANONYMOUS_ACCESS=true
 export MCP_MEMORY_STORAGE_BACKEND=sqlite_vec
 export MCP_MEMORY_SQLITE_PRAGMAS="journal_mode=WAL,busy_timeout=15000,cache_size=20000"
 export MCP_EMBEDDING_MODEL=paraphrase-multilingual-MiniLM-L12-v2
+export MCP_MEMORY_ONNX_PROVIDERS=CPUExecutionProvider
+export MCP_SEMANTIC_DEDUP_MODE=supersede
 ```
 
 在 shell 中直接运行 `memory`（如 `memory server --http`、`memory status`）以及从 shell 启动的 hooks 和客户端会读取这些变量，访问与 MCP 客户端相同的数据库和嵌入模型。`MCP_ALLOW_ANONYMOUS_ACCESS=true` 只影响 HTTP 模式，允许本机客户端不带 API key 访问。MCP 配置中的 env 仍需写全：从 IDE、桌面应用或 systemd 启动的客户端不会读取 shell 配置文件。修改后执行 `source ~/.zshrc`（或 `source ~/.bashrc`），或重新打开终端。这里不设置数据库路径，服务按平台默认存放：Linux 为 `~/.local/share/mcp-memory/sqlite_vec.db`，macOS 为 `~/Library/Application Support/mcp-memory/sqlite_vec.db`，Windows 为 `%LOCALAPPDATA%\mcp-memory\sqlite_vec.db`，目录在首次启动时自动创建。
+
+`MCP_MEMORY_ONNX_PROVIDERS=CPUExecutionProvider` 固定用 CPU 运行本地 ONNX 嵌入，避免 Apple Silicon 上 CoreML 推理失败后自动回退（CPU 结果无差异，只影响性能）；`MCP_SEMANTIC_DEDUP_MODE=supersede` 让语义去重命中时把更新的事实存入、并把旧记忆标记为被它取代（`superseded_by`），而不是默认的拒绝写入（`reject`）。两者都在存储启动时读取，修改后需重启使用 `memory` 的客户端。
 
 ## 配置 Claude Code 的 stdio MCP
 
@@ -37,6 +41,8 @@ claude mcp add -s user memory \
   -e MCP_MEMORY_STORAGE_BACKEND=sqlite_vec \
   -e MCP_MEMORY_SQLITE_PRAGMAS=journal_mode=WAL,busy_timeout=15000,cache_size=20000 \
   -e MCP_EMBEDDING_MODEL=paraphrase-multilingual-MiniLM-L12-v2 \
+  -e MCP_MEMORY_ONNX_PROVIDERS=CPUExecutionProvider \
+  -e MCP_SEMANTIC_DEDUP_MODE=supersede \
   -- "$HOME/.local/bin/memory" server
 ```
 
@@ -62,6 +68,8 @@ codex mcp add mcp-memory-service \
   --env MCP_MEMORY_STORAGE_BACKEND=sqlite_vec \
   --env MCP_MEMORY_SQLITE_PRAGMAS=journal_mode=WAL,busy_timeout=15000,cache_size=20000 \
   --env MCP_EMBEDDING_MODEL=paraphrase-multilingual-MiniLM-L12-v2 \
+  --env MCP_MEMORY_ONNX_PROVIDERS=CPUExecutionProvider \
+  --env MCP_SEMANTIC_DEDUP_MODE=supersede \
   -- "$HOME/.local/bin/memory" server
 ```
 
@@ -94,6 +102,8 @@ DSH（DeepSeek Harness）用内置的 `@deepseek-ai/dsh-mcp-client` 连接 MCP �
           MCP_MEMORY_STORAGE_BACKEND: sqlite_vec
           MCP_MEMORY_SQLITE_PRAGMAS: "journal_mode=WAL,busy_timeout=15000,cache_size=20000"
           MCP_EMBEDDING_MODEL: paraphrase-multilingual-MiniLM-L12-v2
+          MCP_MEMORY_ONNX_PROVIDERS: CPUExecutionProvider
+          MCP_SEMANTIC_DEDUP_MODE: supersede
         startupTimeoutMs: 60000
         toolCallTimeoutMs: 120000
 ```
