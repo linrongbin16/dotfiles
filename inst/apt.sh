@@ -47,7 +47,9 @@ install_difftastic() {
   curl -fsSL "https://github.com/Wilfred/difftastic/releases/download/${tag}/difft-${tag}-${target}.tar.gz" -o "$tmp/difft.tar.gz"
   tar -xzf "$tmp/difft.tar.gz" -C "$tmp"
   mkdir -p "$HOME/.local/bin"
-  install -m 755 "$tmp/difft" "$bin"
+  # `command` bypasses the `install()` helper from `util.sh` - `install(1)`
+  # is the shell function's name too, and the function would swallow the flags.
+  command install -m 755 "$tmp/difft" "$bin"
   rm -rf "$tmp"
 }
 
