@@ -920,6 +920,8 @@ function SkillsDir()
 # the list here is the whole routing table.
 #
 # - `install-skills-list` only records upstream repositories, so it is identical for every agent.
+# - `install-mcp-memory-service` registers the same stdio MCP server for all three clients, so it is
+#   identical for every agent too.
 # - `install-dsh-plugins` documents `dsh plugin` and the dsh profile layout, none of which exists
 #   for the other two.
 function SkillsAgents()
@@ -929,6 +931,9 @@ function SkillsAgents()
   switch ($name)
   {
     'install-skills-list'
+    { return @('dsh', 'codex', 'claude') 
+    }
+    'install-mcp-memory-service'
     { return @('dsh', 'codex', 'claude') 
     }
     'install-dsh-plugins'
