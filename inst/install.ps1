@@ -392,7 +392,7 @@ function Deps()
   }
 
   # cli tools
-  foreach ($app in @("gh", "gzip", "unzip", "curl", "wget", "which", "gawk", "sed"))
+  foreach ($app in @("gh", "gzip", "unzip", "curl", "wget", "which", "gawk", "sed", "difftastic"))
   {
     InstallScoop $app
   }
@@ -967,6 +967,39 @@ function ProfileConfigs()
     -probe '^(?:\.|source)\s+\S*dotfiles\.sh$'
 }
 
+# Seed lazygit's config with this checkout's `lazygit/config.yml`.
+#
+# `%LOCALAPPDATA%\lazygit` is the directory lazygit looks in first on Windows (docs/Config.md); the
+# older `%APPDATA%\jesseduffield\lazygit` is not used. The copy is skipped when the destination
+# already holds the same bytes, so a re-run leaves an up-to-date file alone and a hand-edited one is
+# only replaced when the checkout's version actually differs.
+function LazygitConfig()
+{
+  Info "install lazygit config for windows"
+
+  $repoRoot = Split-Path -Parent $PSScriptRoot
+  $source = Join-Path $repoRoot 'lazygit\config.yml'
+  $dest = Join-Path $env:LOCALAPPDATA 'lazygit\config.yml'
+
+  if (-not (Test-Path -LiteralPath $source -PathType Leaf))
+  {
+    Warn "'$source' is missing, skip lazygit config"
+    return
+  }
+
+  New-Item -ItemType Directory -Path (Split-Path $dest) -Force | Out-Null
+
+  if ((Test-Path -LiteralPath $dest -PathType Leaf) -and
+    ((Get-FileHash -LiteralPath $source).Hash -eq (Get-FileHash -LiteralPath $dest).Hash))
+  {
+    SkipInfo 'lazygit config'
+    return
+  }
+
+  Copy-Item -LiteralPath $source -Destination $dest -Force
+  Info "copy '$source' to '$dest' - done"
+}
+
 function Main()
 {
   Deps
@@ -974,6 +1007,7 @@ function Main()
   AiDeps
   GitConfigs
   ProfileConfigs
+  LazygitConfig
   Info "done"
 }
 
