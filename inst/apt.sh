@@ -59,17 +59,6 @@ install_go() {
   sudo apt-get install -q -y golang-go
 }
 
-install_eza() {
-  sudo apt update
-  sudo apt install -y gpg
-  sudo mkdir -p /etc/apt/keyrings
-  wget -qO- https://raw.githubusercontent.com/eza-community/eza/main/deb.asc | sudo gpg --dearmor -o /etc/apt/keyrings/gierens.gpg
-  echo "deb [signed-by=/etc/apt/keyrings/gierens.gpg] http://deb.gierens.de stable main" | sudo tee /etc/apt/sources.list.d/gierens.list
-  sudo chmod 644 /etc/apt/keyrings/gierens.gpg /etc/apt/sources.list.d/gierens.list
-  sudo apt update
-  sudo apt install -y eza
-}
-
 install_bat() {
   sudo apt-get install -q -y bat
   # -f/-n make this safe to re-run (and under CI's `set -e`)
@@ -126,6 +115,6 @@ install "install_go" "go"
 sudo apt-get install -q -y lazygit fzf ripgrep zoxide
 install "install_bat" "bat"
 install "install_fd" "fd"
-install "install_eza" "eza"
+install "sudo apt-get install -q -y eza" "eza"
 install "install_mo" "mo"
 install "curl -fsSL https://mise.run | MISE_INSTALL_HELP=0 sh" "mise"
