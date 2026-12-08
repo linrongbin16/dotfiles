@@ -949,6 +949,8 @@ function ProfileConfigs()
 {
   Info "install PROFILE configs for windows"
 
+  LazygitConfig
+
   $line = '. $env:USERPROFILE\.dotfiles\dotfiles.ps1'
 
   # `$PROFILE` names exactly the file this pwsh reads on startup, including on a machine whose
@@ -1007,7 +1009,6 @@ function Main()
   AiDeps
   GitConfigs
   ProfileConfigs
-  LazygitConfig
   Info "done"
 }
 
