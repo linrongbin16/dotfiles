@@ -289,6 +289,21 @@ agent_home() {
 profile_configs() {
   local line='[ -f ~/.dotfiles/dotfiles.sh ] && source ~/.dotfiles/dotfiles.sh'
   local zshrc="$HOME/.zshrc"
+  local lazygit_dir
+
+  # Copy `lazygit/config.yml` (the difftastic external diff) to the file lazygit
+  # actually reads. That is `CONFIG_DIR` when set, else `$XDG_CONFIG_HOME/lazygit`.
+  if [ -n "${CONFIG_DIR:-}" ]; then
+    lazygit_dir="$CONFIG_DIR"
+  elif [ -n "${XDG_CONFIG_HOME:-}" ]; then
+    lazygit_dir="$XDG_CONFIG_HOME/lazygit"
+  elif [ "$IS_MAC" = "1" ]; then
+    lazygit_dir="$HOME/Library/Application Support/lazygit"
+  else
+    lazygit_dir="$HOME/.config/lazygit"
+  fi
+  mkdir -p "$lazygit_dir"
+  cp -f "$DOTFILES_HOME/lazygit/config.yml" "$lazygit_dir/config.yml"
 
   # search if the `line` already exists and avoid duplication.
   if grep -qxF "$line" "$zshrc" 2>/dev/null; then
