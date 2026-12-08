@@ -5,37 +5,37 @@
     {
       "name": "dsh-connect-workbuddy",
       "spec": "latest",
-      "note": "自带 WSL 宿主发现（只认 WSL_DISTRO_NAME / WSL_INTEROP）；systemd 用户服务不继承登录 shell 环境，要在 unit 里加 Environment=WSL_DISTRO_NAME=<发行版名>，否则退化成 native 去 Linux $HOME 下找。逃生口是 WORKBUDDY_AUTH_FILE / WORKBUDDY_APP_EXECUTABLE（Windows 侧根目录 exe 只是引导器，真身在 versions\\<ver>\\WorkBuddy-app.exe），见 SKILL.md 3.3"
+      "note": "自带 WSL 宿主发现；systemd 用户服务要在 unit 里补 Environment=WSL_DISTRO_NAME，见 SKILL.md 3.3"
     },
     { "name": "dsh-connect-minimaxcode", "spec": "latest" },
     {
       "name": "dsh-connect-loomy",
       "spec": "file:${PROFILE_DIR}/plugins/dsh-connect-loomy-0.1.2.tgz",
-      "note": "不在 npm 上、只发 Release 的 tgz：下载后放进 profile 的 plugins/ 再装。声明 os:win32，非 win32 下按 SKILL.md 3.5 喂 configRoot"
+      "note": "离线 tgz，先按 SKILL.md 3.5 下载校验到 profile 的 plugins/；os:win32，WSL 下要喂 configRoot"
     },
     { "name": "dsh-better-sidebar", "spec": "latest" },
     {
       "name": "dsh-context",
       "spec": "latest",
-      "note": "registry 包；只适合 web / desktop profile（面板型插件，见 SKILL.md 第二节 2.3）。better-sidebar 的 Tasks / 后台任务 / 会话头部三处 Context 跳转依赖它，两个一起装才有入口"
+      "note": "Context 页；better-sidebar 的「跳到 Context」入口依赖它，见 SKILL.md 3.9"
     },
     {
       "name": "dsh-codearts",
       "spec": "latest",
-      "note": "registry 包；装/升级若收尾报 ERR_PNPM_IGNORED_BUILDS，按上游 INSTALL.md 在 profile 的 pnpm-workspace.yaml 加 allowBuilds（@google/genai、protobufjs 置 false）"
+      "note": "ERR_PNPM_IGNORED_BUILDS 时按 INSTALL.md 加 allowBuilds，见 SKILL.md 3.7"
     },
     { "name": "@liustack/modlens", "spec": "latest" },
-    {
-      "name": "dsh-free-search",
-      "spec": "link:${PROFILE_DIR}/plugins/dsh-free-search",
-      "note": "registry 上的同名包落后于仓库：clone 后装 link:，仓库自带 lib/ 不需要构建"
-    },
     { "name": "dsh-model-master", "spec": "latest" },
     { "name": "dsh-scnet-connect", "spec": "latest" },
     {
       "name": "dsh-session-manager",
       "spec": "latest",
-      "note": "engines.node 门槛较高，装在过旧的 node 上会被拒"
+      "note": "engines.node 门槛较高，过旧 node 会被直接拒"
+    },
+    {
+      "name": "@liustack/modsearch",
+      "spec": "latest",
+      "note": "dsh bundle：须解析到带 dsh.bundle.patch 的版本，并核对 searchProvider，见 SKILL.md 3.13"
     }
   ]
 }
