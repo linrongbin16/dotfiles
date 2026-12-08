@@ -14,7 +14,7 @@ brew install autoconf automake pkg-config cmake
 brew install openssl
 
 # gh
-brew install gh
+brew install gh difftastic
 
 # cli tools
 brew install curl wget gzip p7zip unzip
