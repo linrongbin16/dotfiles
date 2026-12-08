@@ -191,13 +191,14 @@ $(find "$source_dir" -mindepth 1 -maxdepth 1 -type d)
 EOF
 }
 
-# Install claude/codex/dsh `~/.local/bin`
+# Install claude/codex/dsh/omp CLIs
 _harness() {
   export PATH="$HOME/.local/bin:$PATH"
   install "npm install -g --prefix \"$HOME/.local\" pnpm" "pnpm"
   install "curl -fsSL https://claude.ai/install.sh | bash" "claude"
   install "curl -fsSL https://chatgpt.com/codex/install.sh | sh" "codex"
   install "npm install -g --prefix \"$HOME/.local\" @deepseek-ai/dsh" "dsh"
+  install "curl -fsSL https://omp.sh/install | sh" "omp"
 
   # Setup `~/.claude/CLAUDE.md` with an import of this checkout's `claude/CLAUDE.md`
   local claude_md="$HOME/.claude/CLAUDE.md" claude_import="@$DOTFILES_HOME/claude/CLAUDE.md"
@@ -246,7 +247,7 @@ _harness() {
 }
 
 ai_deps() {
-  # install claude/codex/dsh
+  # install claude/codex/dsh/omp
   _harness
 
   # install ./skills
