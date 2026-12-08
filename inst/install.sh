@@ -223,6 +223,18 @@ _harness() {
     printf '%s\n' "$codex_import" >>"$codex_md"
   fi
 
+  # Setup `~/.omp/agent/AGENTS.md` with an import of this checkout's `omp/agent/AGENTS.md`.
+  local omp_md="$HOME/.omp/agent/AGENTS.md" omp_import="@$DOTFILES_HOME/omp/agent/AGENTS.md"
+  mkdir -p "$HOME/.omp/agent"
+  if ! grep -qxF "$omp_import" "$omp_md" 2>/dev/null; then
+    # `>>` on an unterminated last line would glue the import onto it, where it
+    # stops being an import.
+    if [ -s "$omp_md" ] && [ -n "$(tail -c 1 "$omp_md")" ]; then
+      printf '\n' >>"$omp_md"
+    fi
+    printf '%s\n' "$omp_import" >>"$omp_md"
+  fi
+
   # Setup `~/.dsh/AGENTS.md`. dsh has no import syntax, so seed the file with
   # this checkout's `dsh/AGENTS.md` when it is missing or empty; an existing
   # file is the user's own and is left untouched.
