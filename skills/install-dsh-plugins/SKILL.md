@@ -2,7 +2,7 @@
 name: install-dsh-plugins
 description: 为当前 DSH profile（<profile>）安装、重装或更新插件：判断每个包该走哪条安装路径（registry / 本地 clone / 离线包 / 固定 URL），执行安装，然后验证并重启宿主。
 metadata:
-  version: "3.0"
+  version: "3.1"
 ---
 
 # 安装或更新 DSH 插件
@@ -26,6 +26,9 @@ profile 名**不是固定的**：`web`、`desktop`、`dsh-tui`、`headless` 都�
 
 1. **只通过 `dsh plugin ...` 装**（它转发给 profile 里的 pnpm）。不要手改
    `package.json`、`pnpm-lock.yaml` 或 profile 的 `cordis.patch.yml`。
+   唯一例外是 **bundle 型插件**（见 3.13）：它的 patch 行被 profile 里已存在的
+   `- id: web` 行覆盖时，只改那一行的 `searchProvider` / `fetchProvider` 两个值，
+   不要手加 mount / insert 行。
 2. **不走 registry 的东西放 profile 的 `plugins/` 下**，规格写成相对 profile 的路径。
 3. **装完必须重启宿主**；客户端插件还要硬刷新浏览器。装成功 ≠ 能用。
 
@@ -82,6 +85,7 @@ profile 的 `node_modules`、`pnpm-lock.yaml` 属于同一套安装状态，`lin
 | --- | --- | --- |
 | npm registry 上有，跟随最新兼容版 | `latest` | 无 |
 | npm 上有，但版本必须钉（与宿主线耦合，或上游停更在旧包） | `pkg@x.y.z` 精确版本 | 查宿主版本 → 查插件版本约束 → 手装 |
+| npm 上有，发布形态是 **dsh bundle**（`package.json` 带 `dsh.bundle.patch`） | `latest`（脚本会传 `--config.minimumReleaseAge=0`）或手钉 `pkg@x.y.z` | 装完确认 patch 真生效：`--dump-config` 里的 provider / 条目变了（3.13） |
 | npm 上**没有**，只有 git 仓库 | `link:<abs path>` | clone 到 `plugins/`，判断要不要构建 |
 | 上游只发 Release 资产（tgz） | `file:<abs path>`（先下载）或直接传 tgz 的 https URL | 下载 + 校验 + 锁版本号 |
 | 名字和 install 命令对不上（`add X` 报 404） | —— | 这个项目不在 npm 上，去它 README 找真正的发布渠道 |
@@ -98,6 +102,9 @@ curl -sL https://api.github.com/repos/<owner>/<repo>/releases/latest \
 
 # 3) clone 下来先看要不要构建：有没有提交 lib/、有没有 build 脚本
 git ls-files lib | wc -l; node -p "Object.keys(require('./package.json').scripts || {})"
+
+# 4) 是不是 bundle 型插件：有 dsh.bundle.patch 就会改宿主配置（见 3.13）
+node -p "JSON.stringify(require('<pkg>/package.json').dsh?.bundle ?? null)"
 ```
 
 以上是 POSIX shell 写法。Windows 原生没有 `grep` / `sha256sum`：换 Git Bash，或改用
@@ -267,7 +274,9 @@ WINHOME="$(wslpath "$(cmd.exe /c echo %USERPROFILE% 2>/dev/null | tr -d '\r')")"
 | 插件装了、路由也在，但 curl 一直 401/403 | 那些路由要浏览器 cookie（见 1.7）。用 `--dump-config` 和浏览器实际行为判断 |
 | 日志刷 `[plugin] patch: entry "…" not found` | 宿主换了锚点名，插件侧锚点漂移。一般无害，多数插件提供 diagnose/reanchor；不影响其它插件 |
 | `duplicate loader entry id` / `duplicate prefix route` | 同一 entry id 被挂两次（profile patch 又手加了一条）。插件的 patch 已经 insert 过，别再手加 |
-| 报 `configured web provider "X" is not registered` | 提供该 provider 的插件被停用/卸载，但 profile patch 里还留着 `- id: web` 的 provider 行。删掉那两行，或用插件自带的 restore/clean 命令 |
+| 报 `configured web provider "X" is not registered` | 提供该 provider 的插件被停用/卸载，但 profile patch 里还留着 `- id: web` 的 provider 行。删掉那两行（装 modsearch 时改成 `fetchProvider: http` / `searchProvider: modsearch`，见 3.13），或用插件自带的 restore/clean 命令 |
+| bundle 装上了，`--dump-config` 里 provider 还是旧值 | profile 的 `cordis.patch.yml` 在 bundle patch **之后**叠加：里面已有的 `- id: web` 行整行替换了 bundle 的 provider 行。只改那一行的两个值，别加 mount 行（3.13） |
+| 装完报 `declares no dsh.bundle` | pnpm 解析到了不带 bundle 的旧包。按精确版本重装；脚本已传 `--config.minimumReleaseAge=0`，仍出现就手钉 `pkg@x.y.z` |
 | `link:` 装上了但宿主报模块缺失 / 卡片不出 | clone 没构建，或构建前就 add 了。进 clone `pnpm install && pnpm build`，确认 `lib/` 有产物，重启 |
 | `link:` 插件更新后丢失 | 链接目标被移动/删了。用 `add <pkg>@link:<path>` 手动恢复 |
 | 安装时整批中止在某一个包 | 临时从清单里摘掉它，其余照装，单独处理这个 |
@@ -300,8 +309,8 @@ WINHOME="$(wslpath "$(cmd.exe /c echo %USERPROFILE% 2>/dev/null | tr -d '\r')")"
 | 一、免费积分 | 靠 agent 平台客户端的凭据 / token 直接吃平台积分与模型 | 7 个（2.2） | 必须先配好凭据；WSL 下要额外钉路径（1.9） |
 | 二、profile 适配 | 产出只有 web 前端面板 | 4 个（2.3） | 只装 `web` / `desktop`，**不装 `dsh-tui`** |
 
-两个维度都没命中的有 2 个：`@liustack/modlens`、`dsh-free-search`
-（普通 registry / `link:` 包，装法见 3.8 / 3.10）。
+两个维度都没命中的有 2 个：`@liustack/modlens`（普通 registry 包，装法见 3.8）与
+`@liustack/modsearch`（**dsh bundle**，改宿主 web 配置，装法见 3.13）。
 
 ### 2.2 维度一：免费积分插件（凭据型）
 
@@ -317,7 +326,7 @@ WINHOME="$(wslpath "$(cmd.exe /c echo %USERPROFILE% 2>/dev/null | tr -d '\r')")"
 | `dsh-connect-minimaxcode` | MiniMax Code | `llm-minimaxcode` | 3.4 |
 | `dsh-connect-loomy` | Loomy | `dsh-connect-loomy` | 3.5 |
 | `dsh-codearts` | CodeArts | `llm-codearts` | 3.7 |
-| `dsh-scnet-connect` | SCNet | `scnet-connect` | 3.12 |
+| `dsh-scnet-connect` | SCNet | `scnet-connect` | 3.11 |
 
 **WSL 是这一维度的主要坑**：dsh 和当前 profile 装在 WSL 的 Linux 里，agent 客户端却装在
 Windows 里——两边 `$HOME` 不是一回事，插件默认去 Linux 的 `$HOME` 找凭据，找不到就只
@@ -361,8 +370,9 @@ node -p "JSON.stringify(require('./package.json').dsh?.client?.inject ?? [])"  #
 `platform: "web"`（UI 是附属物，价值在服务端——注册 LLM provider、工具、模型路由）。
 
 推论：脚本没有按 profile 名过滤条目的开关，所以**往 `dsh-tui` profile 同步时要显式剔除
-这五个**，别直接 `--profile tui --apply` 整份清单照装。`headless` profile 同样不加载
-web client bundle，按同一原则处理。
+这 4 个，再加上 `@liustack/modsearch`**（3.13 的 bundle patch 锚点是 web seam、设置卡也只
+挂在 web 前端），别直接 `--profile tui --apply` 整份清单照装。`headless` profile 同样不
+加载 web client bundle，按同一原则处理。
 
 ### 2.4 全量一览（带两个维度）
 
@@ -380,20 +390,20 @@ web client bundle，按同一原则处理。
 | `dsh-context` | — | 仅 web / desktop | registry `latest` |
 | `dsh-codearts` | ✓ CodeArts | — | registry `latest` |
 | `@liustack/modlens` | — | — | registry `latest` |
-| `dsh-free-search` | — | — | `link:` 本地 clone |
 | `dsh-model-master` | — | 仅 web / desktop | registry `latest` |
 | `dsh-scnet-connect` | ✓ SCNet | — | registry `latest` |
 | `dsh-session-manager` | — | 仅 web / desktop | registry `latest` |
+| `@liustack/modsearch` | — | —（仅 web / desktop 的 web seam） | registry `latest`（bundle，须带 `dsh.bundle.patch`） |
 
 ## 三、安装细节
 
 每个子章节按「形态 → 安装 → 注意 → 验证」写。通用命令（验证、重启）见第一节，通用坑
 见 1.10。按第二节的维度索引：
 
-- **维度一（免费积分）**：3.1–3.5、3.7、3.12——凭据背景见 1.9，WSL 下多数要额外钉路径
+- **维度一（免费积分）**：3.1–3.5、3.7、3.11——凭据背景见 1.9，WSL 下多数要额外钉路径
   （`dsh-connect-workbuddy` 例外：自带宿主发现，只需喂 `WSL_DISTRO_NAME`，见 3.3）。
-- **维度二（只装 web / desktop）**：3.6、3.9、3.11、3.13。
-- 两个维度都没命中：3.8、3.10。
+- **维度二（只装 web / desktop）**：3.6、3.9、3.10、3.12。
+- 两个维度都没命中：3.8、3.13。
 
 ### 3.1 `@dmh2002/dsh-connect-qoder`
 
@@ -533,25 +543,7 @@ dsh plugin --profile <profile> add "$PROFILE_DIR/plugins/dsh-connect-loomy-<vers
   装着它但 Context 页没注册，先查它的 entry 是否被 disable。
 - **验证**：`- id: dsh-context` 在 `--dump-config` 里；侧边栏能打开某个会话的 Context。
 
-### 3.10 `dsh-free-search`
-
-- **形态**：registry 上的同名包**落后于仓库**，所以走 `link:` 本地 clone；仓库自带
-  `lib/`，不需要构建。`engines.dsh` 为 `>=0.2.1-rc.2 <0.4.0-0`，带
-  `dsh-free-search-mcp` / `dsh-free-search` 两个命令行。
-- **安装**：
-
-```bash
-PROFILE_DIR="${DSH_HOME:-$HOME/.dsh}/profiles/<profile>"
-git clone <repo-url> "$PROFILE_DIR/plugins/dsh-free-search"
-dsh plugin --profile <profile> add "dsh-free-search@link:$PROFILE_DIR/plugins/dsh-free-search"
-```
-
-- **注意**：`link:` 不会触发 `prepack` / `prepare`；仓库已提交 `lib/` 就直接装，别多跑
-  构建。升级 = `git pull`（必要时 `pnpm install && pnpm build`）+ 重启。链接目标被移走
-  会让插件从 profile 里「消失」，用 `add ...@link:<path>` 恢复。
-- **验证**：`- id: dsh-free-search`；`dsh plugin ls` 里显示为链接路径。
-
-### 3.11 `dsh-model-master`
+### 3.10 `dsh-model-master`
 
 - **形态**：registry 包，纯面板（`dsh.client.platform: "web"` + 自带 `client.js`），
   注册 `model-master` 条目。
@@ -560,7 +552,7 @@ dsh plugin --profile <profile> add "dsh-free-search@link:$PROFILE_DIR/plugins/ds
   model / provider 段——别在面板里改完又手改 `cordis.patch.yml`，两处真相会打架。
 - **验证**：`- id: model-master`；模型配置面板能读写并存住一次改动（重启后仍在）。
 
-### 3.12 `dsh-scnet-connect`
+### 3.11 `dsh-scnet-connect`
 
 - **形态**：registry 包，注册 `scnet-connect` provider；`engines.dsh` 是多段区间（含
   `0.2.3` 线），换宿主线前先确认它覆盖。
@@ -569,7 +561,7 @@ dsh plugin --profile <profile> add "dsh-free-search@link:$PROFILE_DIR/plugins/ds
   grep 时两个都试。
 - **验证**：`- id: scnet-connect`；模型列表能选到并发一条请求。
 
-### 3.13 `dsh-session-manager`
+### 3.12 `dsh-session-manager`
 
 - **形态**：registry 包，纯面板；只有 `engines.node`（`^22.15.0 || >=24.0.0`），没有
   `engines.dsh`。
@@ -578,3 +570,62 @@ dsh plugin --profile <profile> add "dsh-free-search@link:$PROFILE_DIR/plugins/ds
   插件，不进 `dsh-tui`；它的 `/session-manager/api/*` 路由要浏览器 cookie，401/403 不是
   安装失败。
 - **验证**：`- id: dsh-session-manager`；面板能列出并切换会话。
+
+### 3.13 `@liustack/modsearch`
+
+- **形态**：registry 包，`engines.node >=22.13`，发布形态是 **dsh bundle**：
+  `package.json` 的 `dsh.bundle.patch` 指到包内 `cordis.patch.yml`，装进 profile 后由
+  loader 叠加两层改动——把宿主 web seam 的 `searchProvider` 换成 `modsearch`
+  （`fetchProvider` 保持 `http`），并 `insert` 一条 `- id: modsearch` 挂载插件本身。
+  运行期它替换内置 `web_search`、新增 `x_search` / `read_page`，可选把 `web_fetch`
+  接到自己的读取链；客户端 `dsh.client.platform: web`，在 Plugins 面板里带一张设置卡。
+- **安装**：
+
+```bash
+# 推荐钉版本：必须解析到带 dsh.bundle.patch 的那一版
+dsh plugin --profile <profile> add @liustack/modsearch@<version>
+
+# 走本 skill 脚本时清单给 latest 即可：脚本会传 --config.minimumReleaseAge=0，
+# 让「最新版刚发布、还没过 age 门槛」不再是变量（1.6）
+node "<skill-dir>/scripts/install-dsh-plugins.mjs" --manifest "<skill-dir>/plugins.json" --apply
+```
+
+- **注意**：
+  - **被 age 门槛挡回旧包**：pnpm 的 `minimumReleaseAge` 会让 `@latest` 解析到更早的、
+    不带 `dsh.bundle` 的版本。装完查
+    `node -p "JSON.stringify(require('<pkg>/package.json').dsh?.bundle)"`，期望
+    `{ patch: './cordis.patch.yml' }`；报 `declares no dsh.bundle` 就按精确版本重装。
+    **要钉版本别走脚本**（脚本对 registry 包一律拼 `@latest`，见 1.6）。
+  - **profile patch 会覆盖 bundle 的 provider 行**：叠加顺序是 bundle patch →
+    profile 的 `cordis.patch.yml`。profile 里若已有 `- id: web` 行（本机历史值是
+    `fetchProvider: fs-quality-fetch` / `searchProvider: ddg`），它会整行替换 bundle 的
+    provider 配置——bundle 装上了，搜索却仍走旧引擎，`--dump-config` 里也看不到
+    `modsearch`。装完必须
+    `dsh --profile <profile> --dump-config | grep -E 'searchProvider|fetchProvider'`
+    确认是 `modsearch` / `http`；不是就只改那一行的两个值（别加 mount 行，见 1.1 例外）。
+    `fetchProvider: http` 是上游默认（本地读取、免费、有真实状态码）；想让 `web_fetch`
+    也走 modsearch 的云读取，再改成 `modsearch`。
+  - **与「未注册 provider」是同一处配置**：`configured web provider "fs-quality-fetch" is
+    not registered` 就是那一行指向了没人注册的 provider；装 modsearch 时顺手对齐成
+    `http` / `modsearch` 即可（1.10）。
+  - **引擎配置不在 profile 里**：插件、CLI、skill 共用 `~/.modsearch/config.json` 与环境
+    变量，所有 profile 共享一份。默认零 key 可用——search：Firecrawl keyless（1,000
+    credits/月）→ Keenable keyless（1,000 请求/小时/IP）→ You.com keyless（100 次/天/IP）；
+    fetch：Firecrawl → Keenable → 内置 `local`。要私有配额再
+    `npx -y @liustack/modsearch@<version> config set <engine>.apiKey <key>`。
+  - **重启才生效**：宿主在安装当下已经加载过旧工具，`web_search` 仍指向旧 provider；按 1.8
+    重启宿主并开新会话，客户端设置卡还要硬刷新。
+  - pnpm 收尾可能提示 `Agent skills awaiting approval: @liustack/modsearch`（包内带 agent
+    skill）：不影响 bundle 加载；需要那个 skill 再在 profile 里 `pnpm approve`。
+  - **只装 web / desktop**：`dsh-tui` / `headless` 没有 `- id: web` 锚点，provider 替换不
+    生效、设置卡也没有承载点（日志只报 `patch: entry "web" not found`，无害）。CLI 的
+    `doctor` 与搜索不依赖 profile，照样能单独用。
+- **验证**：
+  1. `dsh plugin --profile <profile> ls` 里版本对得上；`--dump-config` 里同时有
+     `- id: modsearch` 和 `searchProvider: modsearch`。
+  2. 离线健康检查 `npx -y @liustack/modsearch@<version> doctor`：期望
+     `Node status: OK`、`search resolved: <engine>` 非空、`fetch resolved:` 非空；
+     `social resolved: (none available)` 只表示没装 Grok Build，不算失败。
+  3. 真跑一条 `npx -y @liustack/modsearch@<version> -q "<问题>"`：出 JSON，
+     `results[0].engine` 与 `items[].url` 都在。
+  4. 重启后开新会话，让模型发一条 `web_search`：能出带 citation 卡片的结果才算终审。
