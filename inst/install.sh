@@ -132,14 +132,14 @@ _skills_dir() {
 #
 # - `install-skills-list` only records upstream repositories, so it is identical
 #   for every agent.
-# - `install-mcp-memory-service` registers the same stdio MCP server for all three
-#   clients, so it is identical for every agent too.
+# - `install-mcp-memory-service` sets up the same stdio MCP server for every
+#   agent, so it is identical for every agent too.
 # - `install-dsh-plugins` documents `dsh plugin` and the dsh profile layout, none
-#   of which exists for the other two.
+#   of which exists for the other three.
 _skills_agents() {
   case "$1" in
-  install-skills-list) printf '%s\n' dsh codex claude ;;
-  install-mcp-memory-service) printf '%s\n' dsh codex claude ;;
+  install-skills-list) printf '%s\n' dsh codex claude omp ;;
+  install-mcp-memory-service) printf '%s\n' dsh codex claude omp ;;
   install-dsh-plugins) printf '%s\n' dsh ;;
   *) return 1 ;;
   esac
@@ -284,14 +284,15 @@ ghostty_configs() {
   touch "$HOME/.config/ghostty/ghostty-custom"
 }
 
-# Home of each agent (`~/.dsh`, `~/.codex`, `~/.claude`): the directory that
-# holds its skills and its instruction file. `dsh` honours `DSH_HOME`, the same
-# way the dsh CLI does; the other two have no such override.
+# Home of each agent (`~/.dsh`, `~/.codex`, `~/.claude`, `~/.omp/agent`): the
+# directory that holds its skills and its instruction file. `dsh` honours
+# `DSH_HOME` and `omp` honours `PI_CODING_AGENT_DIR`, the same way their CLIs do.
 agent_home() {
   case "$1" in
   dsh) printf '%s' "${DSH_HOME:-$HOME/.dsh}" ;;
   codex) printf '%s' "$HOME/.codex" ;;
   claude) printf '%s' "$HOME/.claude" ;;
+  omp) printf '%s' "${PI_CODING_AGENT_DIR:-$HOME/.omp/agent}" ;;
   *)
     info "unknown agent '$1'"
     return 1
