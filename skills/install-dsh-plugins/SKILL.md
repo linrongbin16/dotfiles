@@ -1,23 +1,22 @@
 ---
 name: install-dsh-plugins
-description: 为当前 DSH profile（<profile>）安装、重装或更新插件：判断每个包该走哪条安装路径（registry / 本地 clone / 离线包 / 固定 URL），执行安装，然后验证并重启宿主。
+description: 为当前 DSH 的 `web` / `desktop` profile 安装、重装或更新插件：判断每个包该走哪条安装路径（registry / 本地 clone / 离线包 / 固定 URL / dsh bundle），执行安装，然后验证并重启宿主。
 metadata:
-  version: "3.1"
+  version: "4.0"
 ---
 
 # 安装或更新 DSH 插件
 
 对象是**目标 profile**（`<profile>`），目录 `<DSH_HOME>/profiles/<profile>`
-（默认 `~/.dsh/profiles/<profile>`）。本 skill 干到「浏览器/终端里真能用」为止，
+（默认 `~/.dsh/profiles/<profile>`）。本 skill 干到「浏览器里真能用」为止，
 `dsh plugin add` 成功只算装上了。
 
-profile 名**不是固定的**：`web`、`desktop`、`dsh-tui`、`headless` 都可能，本文所有
-`<profile>` 一律按目标 profile 展开，任何命令都别写死某一个名字。
+本 skill 只面向 **`web` / `desktop`** profile：`<profile>` 按目标 profile 展开，任何命令都别
+写死某一个名字。
 
 - **第一节 提前约定和背景知识** —— 装法怎么判断、脚本怎么跑、装完怎么验、重启怎么不
   打断自己、connector 的凭据从哪来。动手前先读这一节。
-- **第二节 插件清单** —— 这台机器要装哪些插件、各自走哪条安装路径、哪些只适合
-  `web` / `desktop` profile。
+- **第二节 插件清单** —— 这台机器要装哪些插件、各自走哪条安装路径。
 - **第三节 安装细节** —— 一个插件一个子章节，写它的安装流程、验证点和已知坑。
 
 ## 一、提前约定和背景知识
@@ -76,8 +75,7 @@ profile 的 `node_modules`、`pnpm-lock.yaml` 属于同一套安装状态，`lin
 | `${PROFILE}` | 目标 profile 名 |
 | `${PROFILE_DIR}` | 目标 profile 目录 |
 
-所以清单本身不绑定某个 profile：同一份清单可以装到 `web`、`desktop`、`dsh-tui`、`headless`
-中的任何一个——只是 `dsh-tui` / `headless` 要先按 2.3 剔除那 4 个面板型插件。
+所以清单本身不绑定某一个 profile：同一份清单可以装到 `web`，也可以装到 `desktop`。
 
 ### 1.4 先判断这个包该走哪条安装路径
 
@@ -129,12 +127,12 @@ node -p "JSON.stringify(require('<pkg>/package.json').dsh?.install, null, 1)"
 说明。改插件集合时改 `plugins.json`，再同步本文第二、三节，两边插件名单保持一致。自查：
 
 ```bash
-# 逐个 profile 比对，不假设当前是哪一个（DSH_HOME 不同就改 root）
+# 只比对 `web` / `desktop`（本 skill 的适用面）；DSH_HOME 不同就改 root
 node -e '
 const fs = require("fs"), os = require("os"), path = require("path");
 const want = require("<skill-dir>/plugins.json").plugins.map((p) => p.name);
 const root = path.join(process.env.DSH_HOME || path.join(os.homedir(), ".dsh"), "profiles");
-for (const name of fs.readdirSync(root)) {
+for (const name of ["web", "desktop"]) {
   const f = path.join(root, name, "package.json");
   if (!fs.existsSync(f)) continue;
   const have = Object.keys(require(f).dependencies || {});
@@ -143,7 +141,6 @@ for (const name of fs.readdirSync(root)) {
 }'
 ```
 
-对 `dsh-tui` / `headless` 来说，「清单有、实装没有」里出现 2.3 那 4 个面板型插件是正常的。
 注意 `dsh plugin --profile <p> ls` 只列已装包，不认清单，别拿它当一致性判据。
 
 ### 1.6 运行脚本
@@ -216,9 +213,9 @@ ps -o pid=,ppid=,cmd= -p <host-pid>     # 父进程是服务管理器 → 守护
 `link:` 插件改代码后要重新构建并重启（新增/替换的 JS 模块不会热加载）；只改客户端
 bundle 时，**硬刷新浏览器**（Ctrl/Cmd+Shift+R）即可，客户端 bundle 不会自动重载。
 
-### 1.9 WSL 下读 Windows 客户端的凭据（维度一插件的共用背景）
+### 1.9 WSL 下读 Windows 客户端的凭据（凭据型插件的共用背景）
 
-第二节维度一的插件（`dsh-connect-*`、`dsh-codearts`、`dsh-scnet-connect`）读的是**桌面客户端
+第二节的凭据型插件（`dsh-connect-*`、`dsh-codearts`、`dsh-scnet-connect`）读的是**桌面客户端
 建好的凭据文件**。`dsh plugin add` 成功只代表「装上了」；凭据路径不对，卡片只会显示
 「未登录」，且**不会**报安装错误。
 
@@ -291,28 +288,17 @@ WINHOME="$(wslpath "$(cmd.exe /c echo %USERPROFILE% 2>/dev/null | tr -d '\r')")"
   会话里更新对应插件要预期重启。
 - 要钉死版本时别走脚本（脚本会把 registry 包推到最新兼容版），直接
   `dsh plugin add <pkg>@<version>`。
-- 第二节的两个维度都要先满足：维度一（免费积分插件）装完必须配凭据（1.9 / 2.2）；
-  维度二的 4 个面板型插件**不要装进 `dsh-tui`**（2.3）。
+- 凭据型插件装完必须配凭据（1.9 / 2.1）；其余插件按第二节的装法装。
 - 以下属于 profile 基础设施，不按插件处理：`@deepseek-ai/dsh-base`、
   `@deepseek-ai/dsh-web-app`、`@deepseek-harness-tui/dsh-tui`、
-  `dsh-working-activity`（TUI patch 会自动插入它，单独添加可能重复 bundle 行）。
+  `dsh-working-activity`（会被自动插入，单独添加可能重复 bundle 行）。
 
 ## 二、插件清单
 
-清单里 13 个插件按**两个维度**划分。维度之间正交，一个插件可以同时命中多个；每命中一个
-维度，就多一条必须先满足的规则。
+清单里 13 个插件，全部只装 `web` / `desktop` profile。其中 7 个是**凭据型**（2.1），其余 6 个
+是普通包装（全量见 2.2）。
 
-### 2.1 两个维度
-
-| 维度 | 判据 | 命中者 | 命中后的规则 |
-| --- | --- | --- | --- |
-| 一、免费积分 | 靠 agent 平台客户端的凭据 / token 直接吃平台积分与模型 | 7 个（2.2） | 必须先配好凭据；WSL 下要额外钉路径（1.9） |
-| 二、profile 适配 | 产出只有 web 前端面板 | 4 个（2.3） | 只装 `web` / `desktop`，**不装 `dsh-tui`** |
-
-两个维度都没命中的有 2 个：`@liustack/modlens`（普通 registry 包，装法见 3.8）与
-`@liustack/modsearch`（**dsh bundle**，改宿主 web 配置，装法见 3.13）。
-
-### 2.2 维度一：免费积分插件（凭据型）
+### 2.1 凭据型插件（免费积分）
 
 这 7 个插件让 DSH 直接使用对应 agent 平台里的**积分和模型**：它们不要求单独申请 API key，
 而是复用桌面客户端的凭据 / token / credentials 去调用平台上的模型——登录态、积分和订阅
@@ -328,7 +314,7 @@ WINHOME="$(wslpath "$(cmd.exe /c echo %USERPROFILE% 2>/dev/null | tr -d '\r')")"
 | `dsh-codearts` | CodeArts | `llm-codearts` | 3.7 |
 | `dsh-scnet-connect` | SCNet | `scnet-connect` | 3.11 |
 
-**WSL 是这一维度的主要坑**：dsh 和当前 profile 装在 WSL 的 Linux 里，agent 客户端却装在
+**WSL 是这类插件的主要坑**：dsh 和当前 profile 装在 WSL 的 Linux 里，agent 客户端却装在
 Windows 里——两边 `$HOME` 不是一回事，插件默认去 Linux 的 `$HOME` 找凭据，找不到就只
 显示「未登录」，且**安装阶段不报错**。所以这类插件装完必须额外配置（通用方法见 1.9，逐
 插件见 3.x）：用插件支持的环境变量把凭据根目录**显式钉到** `/mnt/c/...` 的实时目录，并且
@@ -342,68 +328,35 @@ Windows 侧可执行文件才能解）。
 `WSL_INTEROP`，见 3.3）。这类包先确认宿主进程里有没有这两个标记变量，再决定要不要钉
 覆盖项——钉了也不报错，但会把「自动发现坏了」这件事盖住。
 
-### 2.3 维度二：profile 适配（只装 `web` / `desktop`）
-
-这 4 个是**面板型插件**，主功能就是 web 前端上的视图（侧边栏、页面、设置项）。`dsh-tui`
-是终端渲染器，不加载 web client bundle，也没有它们 inject 的那些 UI slot：
-
-`dsh-better-sidebar`、`dsh-context`、`dsh-session-manager`、`dsh-model-master`
-
-| 插件 | 它 inject / 挂载的东西 | 为什么 `dsh-tui` 里没有意义 |
-| --- | --- | --- |
-| `dsh-better-sidebar` | `dsh-client-ui-*`、`dsh-host-webserver`、`dsh-client-ui-sidebar-right` | 自绘右栏 + 底部工作台，全是 web 组件；`sidebar_open` 工具打开的也是 web 侧边栏 |
-| `dsh-context` | `dsh-client-ui-primitives`、`dsh-client-ui-sidebar-right` | Context 页是 web 页面，TUI 没有对应视图 |
-| `dsh-session-manager` | `dsh-client-ui-slots` | 会话管理面板走 UI slot |
-| `dsh-model-master` | 自带 `client.js`（platform web） | 模型配置面板是 web 前端 |
-
-判断方法（不要背表，装之前现查一条就够）：
-
-```bash
-cd "${DSH_HOME:-$HOME/.dsh}/profiles/<profile>/node_modules/<pkg>"
-node -p "require('./package.json').dsh?.client?.platform"                      # "web" = 只有 web 前端产物
-node -p "JSON.stringify(require('./package.json').dsh?.client?.inject ?? [])"  # 挂了哪些 UI slot
-```
-
-判据是「**这个包的产出是不是只有面板**」：只有面板的，装进 TUI 只会多一份服务端死重量 +
-一条没有承载点的 loader 条目，还可能因为 patch 行依赖 web 侧路由（`/sidebar/api/*` 之类）
-多一层无效挂载要排查。单看 `platform` 字段不够：维度一里多数插件也声明
-`platform: "web"`（UI 是附属物，价值在服务端——注册 LLM provider、工具、模型路由）。
-
-推论：脚本没有按 profile 名过滤条目的开关，所以**往 `dsh-tui` profile 同步时要显式剔除
-这 4 个，再加上 `@liustack/modsearch`**（3.13 的 bundle patch 锚点是 web seam、设置卡也只
-挂在 web 前端），别直接 `--profile tui --apply` 整份清单照装。`headless` profile 同样不
-加载 web client bundle，按同一原则处理。
-
-### 2.4 全量一览（带两个维度）
+### 2.2 全量一览
 
 顺序即安装顺序，与 `plugins.json` 一致。**聚合 / 面板型包排在消费它们的插件之前**——插件
 自带的 patch 行只能看到它前面的条目。
 
-| 插件 | 维度一 免费积分 | 维度二 profile | 装法 |
-| --- | --- | --- | --- |
-| `@dmh2002/dsh-connect-qoder` | ✓ Qoder | — | registry `latest` |
-| `dsh-connect-trae` | ✓ Trae | — | registry `latest` |
-| `dsh-connect-workbuddy` | ✓ WorkBuddy | — | registry `latest`（自带 WSL 宿主发现） |
-| `dsh-connect-minimaxcode` | ✓ MiniMax Code | — | registry `latest` |
-| `dsh-connect-loomy` | ✓ Loomy | — | `file:` 离线 tgz（声明 win32，WSL 可用） |
-| `dsh-better-sidebar` | — | 仅 web / desktop | registry `latest` |
-| `dsh-context` | — | 仅 web / desktop | registry `latest` |
-| `dsh-codearts` | ✓ CodeArts | — | registry `latest` |
-| `@liustack/modlens` | — | — | registry `latest` |
-| `dsh-model-master` | — | 仅 web / desktop | registry `latest` |
-| `dsh-scnet-connect` | ✓ SCNet | — | registry `latest` |
-| `dsh-session-manager` | — | 仅 web / desktop | registry `latest` |
-| `@liustack/modsearch` | — | —（仅 web / desktop 的 web seam） | registry `latest`（bundle，须带 `dsh.bundle.patch`） |
+| 插件 | 免费积分 | 装法 |
+| --- | --- | --- |
+| `@dmh2002/dsh-connect-qoder` | ✓ Qoder | registry `latest` |
+| `dsh-connect-trae` | ✓ Trae | registry `latest` |
+| `dsh-connect-workbuddy` | ✓ WorkBuddy | registry `latest`（自带 WSL 宿主发现） |
+| `dsh-connect-minimaxcode` | ✓ MiniMax Code | registry `latest` |
+| `dsh-connect-loomy` | ✓ Loomy | `file:` 离线 tgz（声明 win32，WSL 可用） |
+| `dsh-better-sidebar` | — | registry `latest` |
+| `dsh-context` | — | registry `latest` |
+| `dsh-codearts` | ✓ CodeArts | registry `latest` |
+| `@liustack/modlens` | — | registry `latest` |
+| `dsh-model-master` | — | registry `latest` |
+| `dsh-scnet-connect` | ✓ SCNet | registry `latest` |
+| `dsh-session-manager` | — | registry `latest` |
+| `@liustack/modsearch` | — | registry `latest`（bundle，须带 `dsh.bundle.patch`） |
 
 ## 三、安装细节
 
 每个子章节按「形态 → 安装 → 注意 → 验证」写。通用命令（验证、重启）见第一节，通用坑
-见 1.10。按第二节的维度索引：
+见 1.10。按第二节的分类索引：
 
-- **维度一（免费积分）**：3.1–3.5、3.7、3.11——凭据背景见 1.9，WSL 下多数要额外钉路径
+- **凭据型（免费积分）**：3.1–3.5、3.7、3.11——凭据背景见 1.9，WSL 下多数要额外钉路径
   （`dsh-connect-workbuddy` 例外：自带宿主发现，只需喂 `WSL_DISTRO_NAME`，见 3.3）。
-- **维度二（只装 web / desktop）**：3.6、3.9、3.10、3.12。
-- 两个维度都没命中：3.8、3.13。
+- **其余普通包**：3.6、3.8、3.9、3.10、3.12、3.13。
 
 ### 3.1 `@dmh2002/dsh-connect-qoder`
 
@@ -537,7 +490,7 @@ dsh plugin --profile <profile> add "$PROFILE_DIR/plugins/dsh-connect-loomy-<vers
 - **形态**：registry 包，注册 `dsh-context` 条目（`config.defaultOverviewRange`，默认
   `today`），它就是 **Context 页**；UI 平台为 web。
 - **安装**：`dsh plugin --profile <profile> add dsh-context@latest`
-- **注意**：2.3 的 web / desktop 专属插件，不进 `dsh-tui`。`dsh-better-sidebar` 在 Tasks 页的 agent
+- **注意**：`dsh-better-sidebar` 在 Tasks 页的 agent
   详情卡、后台任务输出窗口、会话头部三处提供的「跳到该会话 Context」入口，**只在该插件
   真的注册了 Context 页时出现**；没装或该页被隐藏时入口整个不渲染，这不是 bug。反过来，
   装着它但 Context 页没注册，先查它的 entry 是否被 disable。
@@ -548,7 +501,7 @@ dsh plugin --profile <profile> add "$PROFILE_DIR/plugins/dsh-connect-loomy-<vers
 - **形态**：registry 包，纯面板（`dsh.client.platform: "web"` + 自带 `client.js`），
   注册 `model-master` 条目。
 - **安装**：`dsh plugin --profile <profile> add dsh-model-master@latest`
-- **注意**：2.3 的 web / desktop 专属插件，不进 `dsh-tui`。它改的配置最终落在 profile 的
+- **注意**：它改的配置最终落在 profile 的
   model / provider 段——别在面板里改完又手改 `cordis.patch.yml`，两处真相会打架。
 - **验证**：`- id: model-master`；模型配置面板能读写并存住一次改动（重启后仍在）。
 
@@ -557,7 +510,7 @@ dsh plugin --profile <profile> add "$PROFILE_DIR/plugins/dsh-connect-loomy-<vers
 - **形态**：registry 包，注册 `scnet-connect` provider；`engines.dsh` 是多段区间（含
   `0.2.3` 线），换宿主线前先确认它覆盖。
 - **安装**：`dsh plugin --profile <profile> add dsh-scnet-connect@latest`
-- **注意**：维度一的凭据型插件（1.9），WSL 下同样要钉凭据根目录。provider 条目 id 与包名不同（`scnet-connect` vs `dsh-scnet-connect`），
+- **注意**：凭据型插件（1.9），WSL 下同样要钉凭据根目录。provider 条目 id 与包名不同（`scnet-connect` vs `dsh-scnet-connect`），
   grep 时两个都试。
 - **验证**：`- id: scnet-connect`；模型列表能选到并发一条请求。
 
@@ -566,8 +519,7 @@ dsh plugin --profile <profile> add "$PROFILE_DIR/plugins/dsh-connect-loomy-<vers
 - **形态**：registry 包，纯面板；只有 `engines.node`（`^22.15.0 || >=24.0.0`），没有
   `engines.dsh`。
 - **安装**：`dsh plugin --profile <profile> add dsh-session-manager@latest`
-- **注意**：`engines.node` 门槛较高，node 过旧会被直接拒，先 `node -v`。2.3 的 web / desktop 专属
-  插件，不进 `dsh-tui`；它的 `/session-manager/api/*` 路由要浏览器 cookie，401/403 不是
+- **注意**：`engines.node` 门槛较高，node 过旧会被直接拒，先 `node -v`；它的 `/session-manager/api/*` 路由要浏览器 cookie，401/403 不是
   安装失败。
 - **验证**：`- id: dsh-session-manager`；面板能列出并切换会话。
 
@@ -617,9 +569,8 @@ node "<skill-dir>/scripts/install-dsh-plugins.mjs" --manifest "<skill-dir>/plugi
     重启宿主并开新会话，客户端设置卡还要硬刷新。
   - pnpm 收尾可能提示 `Agent skills awaiting approval: @liustack/modsearch`（包内带 agent
     skill）：不影响 bundle 加载；需要那个 skill 再在 profile 里 `pnpm approve`。
-  - **只装 web / desktop**：`dsh-tui` / `headless` 没有 `- id: web` 锚点，provider 替换不
-    生效、设置卡也没有承载点（日志只报 `patch: entry "web" not found`，无害）。CLI 的
-    `doctor` 与搜索不依赖 profile，照样能单独用。
+  - **依赖 web seam**：它的 patch 锚点是 `- id: web`，只在 `web` / `desktop` profile 里生效；
+    CLI 的 `doctor` 与搜索不依赖 profile，可以单独用。
 - **验证**：
   1. `dsh plugin --profile <profile> ls` 里版本对得上；`--dump-config` 里同时有
      `- id: modsearch` 和 `searchProvider: modsearch`。
