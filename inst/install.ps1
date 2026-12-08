@@ -949,7 +949,7 @@ function ProfileConfigs()
 {
   Info "install PROFILE configs for windows"
 
-  LazygitConfig
+  LazygitConfigs
 
   $line = '. $env:USERPROFILE\.dotfiles\dotfiles.ps1'
 
@@ -975,7 +975,7 @@ function ProfileConfigs()
 # older `%APPDATA%\jesseduffield\lazygit` is not used. The copy is skipped when the destination
 # already holds the same bytes, so a re-run leaves an up-to-date file alone and a hand-edited one is
 # only replaced when the checkout's version actually differs.
-function LazygitConfig()
+function LazygitConfigs()
 {
   Info "install lazygit config for windows"
 
