@@ -1,16 +1,19 @@
 ---
 name: install-dsh-plugins
-description: 为当前 DSH 的 `web` / `desktop` profile 安装、重装或更新插件：判断每个包该走哪条安装路径（registry / 本地 clone / 离线包 / 固定 URL / dsh bundle），执行安装，然后验证并重启宿主。
+description: 为当前正在运行的 DSH profile 安装、重装或更新插件（`web`、`desktop`、`dsh-tui` 等都适用，装到当前 profile，而不是固定某个）：判断每个包该走哪条安装路径（registry / 本地 clone / 离线包 / 固定 URL / dsh bundle），执行安装，然后验证并重启宿主。
 metadata:
-  version: "4.1"
+  version: "4.2"
 ---
 
 # 安装或更新 DSH 插件
 
-目标 profile `<profile>`，目录 `<DSH_HOME>/profiles/<profile>`（默认
-`~/.dsh/profiles/<profile>`，Windows 是 `%USERPROFILE%\.dsh\profiles\<profile>`），只处理
-`web` / `desktop` 两种——命令里别写死某一个名字。
-完成标准是浏览器里真能用：`dsh plugin add` 成功只算装上了。
+目标 profile `<profile>` 是**当前正在运行的这个 profile**：`web`、`desktop`、`dsh-tui` 或任何
+具名 profile 都一样，当前跑的是 `dsh-tui` 就装进 `dsh-tui`。目录
+`<DSH_HOME>/profiles/<profile>`（默认 `~/.dsh/profiles/<profile>`，Windows 是
+`%USERPROFILE%\.dsh\profiles\<profile>`）。命令里别写死 profile 名；要装给别的 profile 时
+才显式传 `--profile`。
+完成标准是该宿主里真能用（web / desktop 看浏览器，TUI 看 `--dump-config` 里的条目与工具 /
+provider 在会话里可用）：`dsh plugin add` 成功只算装上了。
 
 - **第一节** 不变量与布局、判断装法、清单与脚本、验证、重启、WSL 凭据、通用坑、约束。
 - **第二节** 装哪些插件、顺序、各自怎么装。
@@ -27,7 +30,7 @@ metadata:
    行被 profile 里已有的 `- id: web` 行覆盖时，只改那一行的 `searchProvider` /
    `fetchProvider`，不加 mount / insert 行。
 2. **不走 registry 的件放 profile 的 `plugins/`**，规格写成相对 profile 的路径。
-3. **装完重启宿主**；客户端插件再硬刷新浏览器。
+3. **装完重启宿主**；web 宿主的客户端插件再硬刷新浏览器。
 
 ### 1.2 profile 布局
 
@@ -124,7 +127,8 @@ dsh --profile <profile> --dump-config | grep -A6 "id: <loader entry id>"
 1. **`--dump-config` 里有条目行** —— 最硬。前缀是 loader 条目 id，不一定等于包名，期望
    字段常排在更靠后，别只截两三行。
 2. **无鉴权路由**（多是 `/plugins/<entry id>/...`）curl 得到 JSON。
-3. **浏览器里卡片 / 面板出现且状态正常** —— 客户端插件唯一的终审。
+3. **浏览器里卡片 / 面板出现且状态正常** —— web 宿主的客户端插件唯一的终审；TUI 宿主没有
+   浏览器页，条目在、工具 / provider 在会话里真出结果就是终审。
 
 `/api/*`、`/sidebar/api/*`、`/session-manager/api/*` 要浏览器 cookie，裸 curl 401/403
 不代表没装。各类型的终审：provider 发一条真实请求能出 token，面板能打开能读写，connector
@@ -142,10 +146,11 @@ ps -o pid=,ppid=,cmd= -p <host-pid>   # 父进程是服务管理器 → 守护�
 - 守护进程托管的：交给服务管理器 restart，别 kill 进程。
 - 前台启动的（`dsh --profile <profile> --host … --port …`）：按原参数重新拉起。
 
-两种都要**把重启甩到独立进程里做**；同端口别再起第二个实例（`EADDRINUSE`）。起来后自检
-`http://127.0.0.1:<port>/`。
+两种都要**把重启甩到独立进程里做**；同端口别再起第二个实例（`EADDRINUSE`）。起来后按该宿主
+自己的入口自检（web / desktop 打 `http://127.0.0.1:<port>/`）。
 
-只换了客户端 bundle：硬刷新浏览器（Ctrl/Cmd+Shift+R）即可，客户端 bundle 不会自动重载。
+只换了客户端 bundle：web 客户端硬刷新浏览器（Ctrl/Cmd+Shift+R）即可，客户端 bundle 不会自动
+重载；TUI 宿主整进程重启。
 `link:` 插件改了代码要先重新构建再重启——新增 / 替换的服务端 JS 模块不会热加载。
 
 ### 1.7 WSL 下的凭据（凭据型插件共用）
@@ -208,9 +213,13 @@ WINHOME="$(wslpath "$(cmd.exe /c echo %USERPROFILE% 2>/dev/null | tr -d '\r')")"
 
 ## 二、插件清单
 
-13 个插件，全部只装 `web` / `desktop`。**顺序即安装顺序**，与 `plugins.json` 一致；聚合 /
-面板型包必须排在消费它的插件之前——插件自带的 patch 行只看得到它前面的条目。行序对应第三节
-的章节号（第 5 行 = 3.5）。7 个带 ✓ 的是凭据型：装完按 1.7 配凭据，否则卡片只有「未登录」。
+13 个插件，都装进**当前 profile**：`web`、`desktop`、`dsh-tui` 或任何具名 profile 走同一套装法，
+别默认装到 `web`。宿主类型只影响验收：`web` / `desktop` 的终审在浏览器，TUI 宿主看
+`--dump-config` 里的条目与工具 / provider；`dsh.client.platform: "web"` 的客户端 UI（侧栏、
+Context 页、model-master 面板、modsearch 设置卡）只在 web 客户端渲染，TUI 里不出现属于预期，
+不是装错。**顺序即安装顺序**，与 `plugins.json` 一致；聚合 / 面板型包必须排在消费它的插件
+之前——插件自带的 patch 行只看得到它前面的条目。行序对应第三节的章节号（第 5 行 = 3.5）。
+7 个带 ✓ 的是凭据型：装完按 1.7 配凭据，否则卡片只有「未登录」。
 
 | 插件 | 免费积分 | 装法 |
 | --- | --- | --- |
@@ -375,14 +384,16 @@ Plugins 面板里带一张设置卡。
   Firecrawl → Keenable → 内置 `local`。要私有配额用
   `npx -y @liustack/modsearch@<version> config set <engine>.apiKey <key>`。
 - **重启才生效**：宿主在安装当下已加载过旧工具，`web_search` 仍指向旧 provider。按 1.6
-  重启宿主并开新会话，客户端设置卡还要硬刷新。
+  重启宿主并开新会话；web 宿主还要硬刷新设置卡。
 - pnpm 收尾提示 `Agent skills awaiting approval: @liustack/modsearch`（包内带 agent skill）
   不影响 bundle 加载；需要那个 skill 再在 profile 里 `pnpm approve`。
-- 只依赖 web seam（锚点 `- id: web`）：只在 `web` / `desktop` profile 里生效；CLI 的 `doctor`
-  与搜索不依赖 profile，可以单独用。
-- **验收**，四个都要过：
-  1. `dsh plugin --profile <profile> ls` 里版本对得上；`--dump-config` 里同时有
-     `- id: modsearch` 和 `searchProvider: modsearch`。
+- 只依赖 web seam（锚点 `- id: web`）：profile 里有这行才改搜索路由——`web` / `desktop` 有，
+  纯 TUI profile 没有，patch 会报 `entry "web" not found`，`modsearch` 条目照样挂上但
+  `web_search` 不改道；CLI 的 `doctor` 与搜索不依赖 profile，可以单独用。
+- **验收**，四个都要过（profile 里没有 web seam 时：第 1 条只看 `- id: modsearch`，第 4 条按
+  第 3 条的 CLI 结果算）：
+  1. `dsh plugin --profile <profile> ls` 里版本对得上；`--dump-config` 里有 `- id: modsearch`，
+     web seam 存在时还有 `searchProvider: modsearch`。
   2. `npx -y @liustack/modsearch@<version> doctor`：`Node status: OK`、`search resolved:` 与
      `fetch resolved:` 都非空（`social resolved: (none available)` 只表示没装 Grok Build，
      不算失败）。
