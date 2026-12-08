@@ -1,17 +1,5 @@
-# Lazygit 配置:使用 difftastic (difft) 作为 diff 渲染器。
-#
-# 本机 lazygit 为 0.57.0,使用旧版 git.pagers 结构。
-# 注意:README/master 文档中的 git.diffRenderers 数组(支持 {{colorScheme}}、
-# {{diffContext}} 模板变量)需要 lazygit >= v0.64.0 才支持;0.57.0 会静默忽略
-# 未知字段,如果照 master 文档配置,difft 将完全不生效。
-#
-# externalDiffCommand 属于 external-diff 类型:lazygit 会构造
-#   git diff --ext-diff --color=always --unified=<context> ...
-# 并通过 diff.external=difft --color=always 调用 difft,由 difft 完全接管
-# diff 生成(结构化 side-by-side 渲染)。difft 已安装于 PATH 中。
-#
-# 若终端为浅色背景,可改为 difft --color=always --background=light
-# (difft 默认 background=dark)。
+# - lazygit < 0.64.0 use old `git.pagers`
+# - lazygit >= 0.64.0 use new `git.diffRenderers`
 git:
   pagers:
     - externalDiffCommand: difft --color=always
