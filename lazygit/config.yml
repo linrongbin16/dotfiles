@@ -1,3 +1,5 @@
+# - lazygit < 0.64.0 use old `git.pagers`
+# - lazygit >= 0.64.0 use new `git.diffRenderers`
 git:
   pagers:
     - externalDiffCommand: difft --color=always
