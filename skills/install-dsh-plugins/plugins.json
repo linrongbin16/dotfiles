@@ -25,17 +25,17 @@
       "note": "registry 包；装/升级若收尾报 ERR_PNPM_IGNORED_BUILDS，按上游 INSTALL.md 在 profile 的 pnpm-workspace.yaml 加 allowBuilds（@google/genai、protobufjs 置 false）"
     },
     { "name": "@liustack/modlens", "spec": "latest" },
-    {
-      "name": "dsh-free-search",
-      "spec": "link:${PROFILE_DIR}/plugins/dsh-free-search",
-      "note": "registry 上的同名包落后于仓库：clone 后装 link:，仓库自带 lib/ 不需要构建"
-    },
     { "name": "dsh-model-master", "spec": "latest" },
     { "name": "dsh-scnet-connect", "spec": "latest" },
     {
       "name": "dsh-session-manager",
       "spec": "latest",
       "note": "engines.node 门槛较高，装在过旧的 node 上会被拒"
+    },
+    {
+      "name": "@liustack/modsearch",
+      "spec": "latest",
+      "note": "dsh bundle：把 web seam 的 searchProvider 换成 modsearch 并挂载插件本身；必须装带 dsh.bundle.patch 的版本，@latest 在 release-age 门槛下可能解析到没有 bundle 的旧包，要钉版本别走脚本（见 SKILL.md 3.13）。装完 profile 里已存在的 `- id: web` 行可能把 provider 改回去，要对齐"
     }
   ]
 }
