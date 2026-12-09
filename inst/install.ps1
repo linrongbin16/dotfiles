@@ -771,7 +771,16 @@ function Harness()
   $repoRoot = Split-Path -Parent $PSScriptRoot
   $repoSlash = $repoRoot -replace '\\', '/'
   AddImportLine -path (Join-Path $env:USERPROFILE '.claude\CLAUDE.md') -line "@$repoSlash/claude/CLAUDE.md"
-  AddImportLine -path (Join-Path $env:USERPROFILE '.codex\AGENTS.md') -line "@$repoSlash/codex/AGENTS.md"
+
+  # codex has no import syntax, so seed the file with this checkout's `codex/AGENTS.md` when it is
+  # missing or empty; an existing file is the user's own and is left untouched.
+  $codexMd = Join-Path $env:USERPROFILE '.codex\AGENTS.md'
+  $codexAgents = Join-Path $repoRoot 'codex\AGENTS.md'
+  New-Item -ItemType Directory -Path (Split-Path $codexMd) -Force | Out-Null
+  if (-not (Test-Path -LiteralPath $codexMd) -or (Get-Item -LiteralPath $codexMd).Length -eq 0)
+  {
+    Copy-Item -Path $codexAgents -Destination $codexMd -Force
+  }
 
   # dsh has no import syntax, so seed the file with this checkout's `dsh/AGENTS.md` when it is
   # missing or empty; an existing file is the user's own and is left untouched.
