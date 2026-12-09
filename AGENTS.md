@@ -1,6 +1,4 @@
 <!-- .dotfiles/AGENTS.md -->
-Your working directory is {{CWD}}.
-
 # Scope and ownership
 
 - Act on the actual request rather than on speculation about what lies behind it. The requested scope is the deliverable — don't quietly narrow, widen, or transform it.
