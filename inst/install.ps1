@@ -773,51 +773,60 @@ function Harness()
   {
     $encoding = GetProfileEncoding -path $codexMd
     $content = [System.IO.File]::ReadAllText($codexMd, $encoding)
-    $lines = @($content -split "\r?\n")
-    $indices = @()
-    for ($i = 0; $i -lt $lines.Count; $i++)
+
+    # Keep the file's own line ending: rewriting a CRLF file as LF creates diff
+    # churn and makes a second install differ from the first.
+    $newLine = "`n"
+    if ($content.Contains("`r`n"))
     {
-      if ($lines[$i] -ceq $marker)
-      {
-        $indices += $i
-      }
+      $newLine = "`r`n"
     }
 
-    if ($indices.Count -eq 0)
+    # A marker is a whole line, never a substring of one of the user's lines.
+    $markerPattern = '(?m)^' + [regex]::Escape($marker) + '(?=\r?\n|\z)'
+    $markerMatches = [regex]::Matches($content, $markerPattern)
+
+    $blockEncoding = GetProfileEncoding -path $agentsMd
+    $block = [System.IO.File]::ReadAllText($agentsMd, $blockEncoding)
+    # The block comes from this checkout; write it in the file's line-ending style.
+    $block = [regex]::Replace($block, "\r?\n", $newLine)
+
+    if ($markerMatches.Count -eq 0)
     {
       # Existing user content with no managed block: keep it and append the block.
-      $blockEncoding = GetProfileEncoding -path $agentsMd
-      $block = [System.IO.File]::ReadAllText($agentsMd, $blockEncoding)
       $prefix = ''
       if ($content.Length -gt 0 -and -not $content.EndsWith("`n"))
       {
-        $prefix = "`n"
+        $prefix = $newLine
       }
       [System.IO.File]::AppendAllText($codexMd, "$prefix$block", $encoding)
     }
-    elseif ($indices.Count -eq 2)
+    elseif ($markerMatches.Count -eq 2)
     {
-      # Replace the first marker through the second marker with this checkout's
-      # current copy, preserving everything before and after it.
-      $before = @()
-      if ($indices[0] -gt 0)
+      # Splice only the marked region, so user content before and after keeps
+      # its bytes (line endings included) and repeated runs are stable.
+      $start = $markerMatches[0].Index
+      $end = $markerMatches[1].Index + $markerMatches[1].Length
+      if ($content.Length - $end -ge 2 -and $content.Substring($end, 2) -ceq "`r`n")
       {
-        $before = $lines[0..($indices[0] - 1)]
+        $end += 2
       }
-      $after = @()
-      if ($indices[1] -lt ($lines.Count - 1))
+      elseif ($content.Length - $end -ge 1 -and $content.Substring($end, 1) -ceq "`n")
       {
-        $after = $lines[($indices[1] + 1)..($lines.Count - 1)]
+        $end += 1
       }
-      $blockEncoding = GetProfileEncoding -path $agentsMd
-      $block = [System.IO.File]::ReadAllText($agentsMd, $blockEncoding)
-      $blockLines = @($block -split "\r?\n")
-      $parts = @($before) + $blockLines + @($after)
-      [System.IO.File]::WriteAllText($codexMd, ($parts -join "`n"), $encoding)
+
+      $updated = $content.Substring(0, $start) + $block
+      if ($end -lt $content.Length -and -not $block.EndsWith("`n"))
+      {
+        $updated += $newLine
+      }
+      $updated += $content.Substring($end)
+      [System.IO.File]::WriteAllText($codexMd, $updated, $encoding)
     }
     else
     {
-      Warn "'$codexMd' has $($indices.Count) '$marker' markers, skip..."
+      Warn "'$codexMd' has $($markerMatches.Count) '$marker' markers, skip..."
     }
   }
 }
