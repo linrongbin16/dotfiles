@@ -686,9 +686,9 @@ function AddImportLine([string]$path, [string]$line)
 
 # Every agent this installer manages. The routing table (`SkillsAgents`) picks a subset per skill,
 # and `Skills` walks a skill's agents from it.
-$script:SkillAgentNames = @('dsh', 'codex', 'claude')
+$script:SkillAgentNames = @('dsh', 'codex', 'claude', 'omp')
 
-# Install claude/codex/dsh/pnpm and wire each agent's instruction file.
+# Install claude/codex/dsh/omp and pnpm, and wire each agent's instruction file.
 function Harness()
 {
   # claude lands in `~/.local/bin` and leaves PATH alone; pnpm and dsh are installed with `--prefix`
@@ -765,12 +765,37 @@ function Harness()
     }
   }
 
+  # omp installs a prebuilt `omp.exe` under `%LOCALAPPDATA%\omp` and appends that directory to the
+  # user PATH itself, which this process does not pick up. Add it first, so the probe looks there.
+  if (TestCommand 'omp')
+  {
+    SkipInfo 'omp'
+  } else
+  {
+    $ompBin = if ($env:PI_INSTALL_DIR)
+    { $env:PI_INSTALL_DIR 
+    } else
+    { Join-Path $env:LOCALAPPDATA 'omp' 
+    }
+    AddProcessPathEntry -dir $ompBin
+
+    $command = 'powershell -ExecutionPolicy ByPass -c "irm https://omp.sh/install.ps1 | iex"'
+    InvokeChecked -command $command -action "install 'omp' with command: '$command'"
+    if (-not (TestCommand 'omp'))
+    {
+      throw "ran the omp installer but 'omp' is not usable (expected '$ompBin')"
+    }
+  }
+
   AddUserPathEntry -dir $localBin
 
   # The `@` import is parsed by the agent, a Node program, which resolves `/` on Windows as well.
   $repoRoot = Split-Path -Parent $PSScriptRoot
   $repoSlash = $repoRoot -replace '\\', '/'
   AddImportLine -path (Join-Path $env:USERPROFILE '.claude\CLAUDE.md') -line "@$repoSlash/claude/CLAUDE.md"
+
+  # omp resolves the `@` import the same way, from its agent directory.
+  AddImportLine -path (Join-Path (OmpHome) 'AGENTS.md') -line "@$repoSlash/omp/agent/AGENTS.md"
 
   # codex has no import syntax, so seed the file with this checkout's `codex/AGENTS.md` when it is
   # missing or empty; an existing file is the user's own and is left untouched.
@@ -849,7 +874,7 @@ function Skills()
 # Install the agent CLIs, then link the skills in `skills/`.
 function AiDeps()
 {
-  # install claude/codex/dsh
+  # install claude/codex/dsh/omp
   Harness
 
   # install ./skills
@@ -892,8 +917,18 @@ function RemoveItemNoFollow()
   }
 }
 
-# Directory each agent reads its skills from. `dsh` honours `DSH_HOME`; the other two have no such
-# override.
+# omp's agent directory: `~/.omp/agent`, unless `PI_CODING_AGENT_DIR` relocates it.
+function OmpHome()
+{
+  if ($env:PI_CODING_AGENT_DIR)
+  {
+    return $env:PI_CODING_AGENT_DIR
+  }
+  return Join-Path $env:USERPROFILE '.omp\agent'
+}
+
+# Directory each agent reads its skills from. `dsh` honours `DSH_HOME` and `omp` honours
+# `PI_CODING_AGENT_DIR`; the other two have no such override.
 #
 # `$env:USERPROFILE` rather than `$HOME`: pwsh derives `$HOME` from an inherited `HOME` when the
 # environment sets one (git-bash and some CI images do), and the skills would land in the wrong
@@ -913,6 +948,9 @@ function SkillsDir()
       }
       return Join-Path $dshHome 'skills'
     }
+    'omp'
+    { return Join-Path (OmpHome) 'skills' 
+    }
     'codex'
     { return Join-Path $env:USERPROFILE '.codex\skills' 
     }
@@ -929,10 +967,10 @@ function SkillsDir()
 # the list here is the whole routing table.
 #
 # - `install-skills-list` only records upstream repositories, so it is identical for every agent.
-# - `install-mcp-memory-service` registers the same stdio MCP server for all three clients, so it is
+# - `install-mcp-memory-service` registers the same stdio MCP server for every agent, so it is
 #   identical for every agent too.
 # - `install-dsh-plugins` documents `dsh plugin` and the dsh profile layout, none of which exists
-#   for the other two.
+#   for the other three.
 function SkillsAgents()
 {
   param([string] $name)
@@ -940,10 +978,10 @@ function SkillsAgents()
   switch ($name)
   {
     'install-skills-list'
-    { return @('dsh', 'codex', 'claude') 
+    { return @('dsh', 'codex', 'claude', 'omp') 
     }
     'install-mcp-memory-service'
-    { return @('dsh', 'codex', 'claude') 
+    { return @('dsh', 'codex', 'claude', 'omp') 
     }
     'install-dsh-plugins'
     { return @('dsh') 
