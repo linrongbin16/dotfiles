@@ -750,28 +750,75 @@ function Harness()
   # The agent (a Node program) resolves `/` in `@` imports on Windows too.
   $repoRoot = Split-Path -Parent $PSScriptRoot
   $repoSlash = $repoRoot -replace '\\', '/'
-  AddImportLine -path (Join-Path $env:USERPROFILE '.claude\CLAUDE.md') -line "@$repoSlash/claude/CLAUDE.md"
+  $claudeMd = Join-Path $env:USERPROFILE '.claude\CLAUDE.md'
+  AddImportLine -path $claudeMd -line "@$repoSlash/AGENTS.md"
 
   # omp resolves the `@` import from its agent directory too.
-  AddImportLine -path (Join-Path (OmpHome) 'AGENTS.md') -line "@$repoSlash/omp/agent/AGENTS.md"
+  $ompMd = Join-Path (OmpHome) 'AGENTS.md'
+  AddImportLine -path $ompMd -line "@$repoSlash/AGENTS.md"
 
-  # Seed omp's `config.yml` only when empty: omp writes its own state there.
-  # Same for `codex/AGENTS.md` below.
-  $ompConfig = Join-Path (OmpHome) 'config.yml'
-  $ompConfigSource = Join-Path $repoRoot 'omp\agent\config.yml'
-  if (-not (Test-Path -LiteralPath $ompConfig) -or (Get-Item -LiteralPath $ompConfig).Length -eq 0)
-  {
-    Copy-Item -Path $ompConfigSource -Destination $ompConfig -Force
-  }
-
-  # codex has no import syntax: seed `codex/AGENTS.md` when missing or empty; an
-  # existing file is the user's.
+  # codex has no import syntax: embed the shared block in `~/.codex/AGENTS.md`.
+  # The block is delimited by `<!-- .dotfiles/AGENTS.md -->`; a later install
+  # replaces only that block and leaves the user's own text around it alone.
   $codexMd = Join-Path $env:USERPROFILE '.codex\AGENTS.md'
-  $codexAgents = Join-Path $repoRoot 'codex\AGENTS.md'
+  $agentsMd = Join-Path $repoRoot 'AGENTS.md'
+  $marker = '<!-- .dotfiles/AGENTS.md -->'
   New-Item -ItemType Directory -Path (Split-Path $codexMd) -Force | Out-Null
+
   if (-not (Test-Path -LiteralPath $codexMd) -or (Get-Item -LiteralPath $codexMd).Length -eq 0)
   {
-    Copy-Item -Path $codexAgents -Destination $codexMd -Force
+    Copy-Item -Path $agentsMd -Destination $codexMd -Force
+  }
+  else
+  {
+    $encoding = GetProfileEncoding -path $codexMd
+    $content = [System.IO.File]::ReadAllText($codexMd, $encoding)
+    $lines = @($content -split "\r?\n")
+    $indices = @()
+    for ($i = 0; $i -lt $lines.Count; $i++)
+    {
+      if ($lines[$i] -ceq $marker)
+      {
+        $indices += $i
+      }
+    }
+
+    if ($indices.Count -eq 0)
+    {
+      # Existing user content with no managed block: keep it and append the block.
+      $blockEncoding = GetProfileEncoding -path $agentsMd
+      $block = [System.IO.File]::ReadAllText($agentsMd, $blockEncoding)
+      $prefix = ''
+      if ($content.Length -gt 0 -and -not $content.EndsWith("`n"))
+      {
+        $prefix = "`n"
+      }
+      [System.IO.File]::AppendAllText($codexMd, "$prefix$block", $encoding)
+    }
+    elseif ($indices.Count -eq 2)
+    {
+      # Replace the first marker through the second marker with this checkout's
+      # current copy, preserving everything before and after it.
+      $before = @()
+      if ($indices[0] -gt 0)
+      {
+        $before = $lines[0..($indices[0] - 1)]
+      }
+      $after = @()
+      if ($indices[1] -lt ($lines.Count - 1))
+      {
+        $after = $lines[($indices[1] + 1)..($lines.Count - 1)]
+      }
+      $blockEncoding = GetProfileEncoding -path $agentsMd
+      $block = [System.IO.File]::ReadAllText($agentsMd, $blockEncoding)
+      $blockLines = @($block -split "\r?\n")
+      $parts = @($before) + $blockLines + @($after)
+      [System.IO.File]::WriteAllText($codexMd, ($parts -join "`n"), $encoding)
+    }
+    else
+    {
+      Warn "'$codexMd' has $($indices.Count) '$marker' markers, skip..."
+    }
   }
 }
 

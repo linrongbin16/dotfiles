@@ -163,6 +163,62 @@ $(find "$source_dir" -mindepth 1 -maxdepth 1 -type d)
 EOF
 }
 
+# Keep exactly one `@` import in an agent instruction file.
+_ensure_import() {
+  local file="$1" import="$2"
+  mkdir -p "$(dirname "$file")"
+  if grep -qxF "$import" "$file" 2>/dev/null; then
+    return 0
+  fi
+  # Close an unterminated last line, or the import is glued onto it.
+  if [ -s "$file" ] && [ -n "$(tail -c 1 "$file")" ]; then
+    printf '\n' >>"$file"
+  fi
+  printf '%s\n' "$import" >>"$file"
+}
+
+# codex has no import syntax: embed the shared block in `~/.codex/AGENTS.md`.
+# The block is delimited by `<!-- .dotfiles/AGENTS.md -->`; a later install
+# replaces only that block and leaves the user's own text around it alone.
+_codex_agents() {
+  local codex_md="$HOME/.codex/AGENTS.md" codex_agents="$DOTFILES_HOME/AGENTS.md"
+  local codex_marker='<!-- .dotfiles/AGENTS.md -->' codex_count codex_tmp
+  mkdir -p "$HOME/.codex"
+  if [ ! -s "$codex_md" ]; then
+    cp "$codex_agents" "$codex_md"
+  else
+    codex_count="$(grep -cxF "$codex_marker" "$codex_md" || true)"
+    if [ "$codex_count" -eq 0 ]; then
+      # Existing user content with no managed block: keep it and append the block.
+      if [ -n "$(tail -c 1 "$codex_md")" ]; then
+        printf '\n' >>"$codex_md"
+      fi
+      cat "$codex_agents" >>"$codex_md"
+    elif [ "$codex_count" -eq 2 ]; then
+      # Replace the first marker through the second marker with this checkout's
+      # current copy, preserving everything before and after it.
+      codex_tmp="$(mktemp)"
+      awk -v block="$codex_agents" -v marker="$codex_marker" '
+        $0 == marker {
+          if (!seen) {
+            while ((getline line < block) > 0) print line
+            close(block)
+            seen = 1
+          } else if (!done) {
+            done = 1
+          }
+          next
+        }
+        !seen || done { print }
+      ' "$codex_md" >"$codex_tmp"
+      cat "$codex_tmp" >"$codex_md"
+      rm -f "$codex_tmp"
+    else
+      info "'$codex_md' has $codex_count '$codex_marker' markers, skip..."
+    fi
+  fi
+}
+
 # Install claude/codex/omp CLIs
 _harness() {
   export PATH="$HOME/.local/bin:$PATH"
@@ -171,46 +227,17 @@ _harness() {
   install "curl -fsSL https://chatgpt.com/codex/install.sh | sh" "codex"
   install "curl -fsSL https://omp.sh/install | sh" "omp"
 
-  # Import this checkout's `claude/CLAUDE.md` from `~/.claude/CLAUDE.md`.
-  local claude_md="$HOME/.claude/CLAUDE.md" claude_import="@$DOTFILES_HOME/claude/CLAUDE.md"
-  mkdir -p "$HOME/.claude"
-  if ! grep -qxF "$claude_import" "$claude_md" 2>/dev/null; then
-    # Close an unterminated last line, or the import is glued onto it.
-    if [ -s "$claude_md" ] && [ -n "$(tail -c 1 "$claude_md")" ]; then
-      printf '\n' >>"$claude_md"
-    fi
-    printf '%s\n' "$claude_import" >>"$claude_md"
-  fi
+  # Import this checkout's shared `AGENTS.md` from `~/.claude/CLAUDE.md`.
+  _ensure_import "$HOME/.claude/CLAUDE.md" "@$DOTFILES_HOME/AGENTS.md"
 
-  # codex has no import syntax: seed `~/.codex/AGENTS.md` when missing or empty;
-  # an existing file is the user's.
-  local codex_md="$HOME/.codex/AGENTS.md" codex_agents="$DOTFILES_HOME/codex/AGENTS.md"
-  mkdir -p "$HOME/.codex"
-  if [ ! -s "$codex_md" ]; then
-    cp "$codex_agents" "$codex_md"
-  fi
+  # codex has no import syntax: embed the shared block.
+  _codex_agents
 
-  # Import this checkout's `omp/agent/AGENTS.md`. Use `agent_home`, not a literal
+  # Import this checkout's shared `AGENTS.md`. Use `agent_home`, not a literal
   # `$HOME/.omp/agent`: omp relocates it via `PI_CODING_AGENT_DIR` / `PI_CONFIG_DIR`.
-  local omp_home omp_md omp_import
+  local omp_home
   omp_home="$(agent_home omp)"
-  omp_md="$omp_home/AGENTS.md"
-  omp_import="@$DOTFILES_HOME/omp/agent/AGENTS.md"
-  mkdir -p "$omp_home"
-  if ! grep -qxF "$omp_import" "$omp_md" 2>/dev/null; then
-    # Close an unterminated last line, or the import is glued onto it.
-    if [ -s "$omp_md" ] && [ -n "$(tail -c 1 "$omp_md")" ]; then
-      printf '\n' >>"$omp_md"
-    fi
-    printf '%s\n' "$omp_import" >>"$omp_md"
-  fi
-
-  # Seed omp's `config.yml` only when empty: omp writes its own state there, so
-  # an existing file is the user's. Same for `codex/AGENTS.md` above.
-  local omp_config="$omp_home/config.yml" omp_config_source="$DOTFILES_HOME/omp/agent/config.yml"
-  if [ ! -s "$omp_config" ]; then
-    cp "$omp_config_source" "$omp_config"
-  fi
+  _ensure_import "$omp_home/AGENTS.md" "@$DOTFILES_HOME/AGENTS.md"
 }
 
 ai_deps() {
