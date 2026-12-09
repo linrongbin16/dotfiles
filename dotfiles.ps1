@@ -1,5 +1,4 @@
-# set English
-# Set-WinSystemLocale en-US
+# set English (optional): Set-WinSystemLocale en-US
 
 # eza
 function DotLs1
@@ -16,7 +15,7 @@ Set-Alias -name ll -value DotLs2
 # lazygit
 Set-Alias -name lg -value lazygit
 
-# Add a directory to the PATH, exactly once, and in front of the other entries.
+# Add a directory to PATH exactly once, in front of the other entries.
 function AddPathEntry([string]$dir)
 {
   if ([string]::IsNullOrEmpty($dir))
@@ -50,12 +49,9 @@ if (Get-Command starship -ErrorAction Ignore)
 
 # gh
 #
-# Use the `gh` account that matches the directory: read `github.user` from the repo's git config
-# (global by default, overridden per directory by an `includeIf` section), fetch that account's token
-# and hand it to `gh` through `GH_TOKEN` for the duration of the call. Without this, `gh` always acts
-# as the *active* account.
-#
-# `gh.exe` on purpose: inside a function named `gh`, a plain `gh` would call the function again.
+# Use the `gh` account matching the directory: `github.user` from git config
+# (overridable per directory by `includeIf`), its token passed as `GH_TOKEN` for
+# this call only. `gh.exe` avoids recursing into this function.
 function gh
 {
   $u = git config github.user 2>$null
@@ -86,11 +82,8 @@ function gh
   gh.exe @args
 }
 
-# mise
-#
-# `mise activate pwsh` writes the PATH, so it may run only once per shell: a second run puts the shims
-# into the PATH twice. `__MISE_ORIG_PATH` is the marker mise itself sets on the first activation, so it
-# tells whether mise is already active.
+# mise activate writes PATH, so run it once per shell; `__MISE_ORIG_PATH` is
+# mise's own "already active" marker.
 if (-not (Test-Path -Path Env:/__MISE_ORIG_PATH) -and (Get-Command mise -ErrorAction Ignore))
 {
   (&mise activate pwsh) | Out-String | Invoke-Expression

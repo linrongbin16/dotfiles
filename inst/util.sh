@@ -15,49 +15,31 @@ skip_info() {
   IFS=$old
 }
 
-# Target that `install()` is currently working on, or empty when the failing
-# command came from somewhere else (a bare `apt-get` at the top level of
-# `inst/apt.sh`, for instance).
+# Target `install()` is working on, or empty for a bare command (e.g. an
+# `apt-get` at the top level of `inst/apt.sh`).
 DOTFILES_CURRENT_TARGET=""
 
-# Set by a function that has already explained its own failure, so the handler
-# below does not append a vague "a command failed" line after a specific
-# message. Both shells need it: bash's `BASH_COMMAND` and zsh's DEBUG trap each
-# name the `return` statement, which the handler clears as noise, leaving it
-# with nothing to report but that generic line.
+# Set by a function that already explained its failure, so the handler does not
+# append a vague "a command failed". Both shells name the `return` statement,
+# which the handler clears as noise.
 DOTFILES_FAILURE_REPORTED=0
 
-# zsh has no `BASH_COMMAND`, so a DEBUG trap records each command as it starts
-# and the handler reads the last one back. Without it, a failure that comes from
-# a bare command in `inst/apt.sh` would be reported as an anonymous "a command
-# failed", while bash names it. It also names the failing step inside a
-# multi-step `install` command rather than the whole command string.
+# zsh has no `BASH_COMMAND`: a DEBUG trap records each command so the handler
+# can name it, including the failing step of a multi-step `install`.
 DOTFILES_LAST_COMMAND=""
 if [ -n "${ZSH_VERSION:-}" ]; then
   trap 'DOTFILES_LAST_COMMAND=$ZSH_DEBUG_CMD' DEBUG
 fi
 
-# Failure handler, installed once by `install` as the `ERR` trap.
-#
-# Without this, `set -e` kills the script silently: the reader sees the last
-# line of output and has no idea which command failed, let alone which tool it
-# was installing.
-#
-# `$?` is read through the argument's default so it still holds the failing
-# status: the `local` keyword would otherwise reset it. The variable is called
-# `code` and not `status` because zsh treats `status` as a read-only special.
-#
-# `BASH_COMMAND` names the failing command under bash. Under zsh the DEBUG trap
-# above stands in for it.
+# Failure handler installed by `install` as the `ERR` trap: without it `set -e`
+# dies silently. `$?` comes through the default (`local` would reset it), and
+# `code` avoids zsh's read-only `status`.
 report_failure() {
   local code="${1:-$?}"
   local failed="${BASH_COMMAND:-${DOTFILES_LAST_COMMAND:-}}"
 
-  # A function that returns non-zero has already said what went wrong (see
-  # `profile_configs`), so naming the `return` statement itself would only add
-  # noise like "'return 1' failed (exit 1)". Still name the target when there is
-  # one - `install "some_installer" "tool"` is exactly the case where the
-  # installer's own message may not say which tool it was.
+  # A returning function already explained itself, so clear `return`/`exit`
+  # noise; still name `DOTFILES_CURRENT_TARGET` when `install()` set one.
   case "$failed" in
   return* | exit*) failed="" ;;
   esac
@@ -89,13 +71,8 @@ install() {
   fi
 
   info "install '$target' with: '$command'"
-  # Run the command bare - not inside `if`, and not behind `||`.
-  #
-  # Both of those would disable errexit for everything the command runs, so a
-  # multi-step installer (say `install_git`, which chains several apt calls)
-  # would keep going after its first failure and report success as long as its
-  # last step happened to work. `set -e` can only fast-fail through here if this
-  # line is left unprotected.
+  # Run the command bare: inside `if` or behind `||` errexit is disabled, and a
+  # multi-step installer would continue past its first failure.
   DOTFILES_CURRENT_TARGET="$target"
   eval "$command"
   DOTFILES_CURRENT_TARGET=""

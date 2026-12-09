@@ -2,8 +2,7 @@
 
 info "install deps with brew"
 
-# `./install` already installed `xcode` / `homebrew` and ran `brew shellenv`
-# before handing over, so this file starts at the packages themselves.
+# `./install` already installed Xcode/Homebrew and ran `brew shellenv`.
 
 brew update
 

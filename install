@@ -1,38 +1,22 @@
 #!/bin/bash
 
-# Fail fast: any command that fails aborts the whole installation with its own
-# exit code, instead of running to the end and reporting success because the
-# last step happened to work.
+# Fail fast: -e aborts at the first failure (instead of letting the last
+# successful step decide the exit code), -u catches misspelled variables, and
+# -E propagates the ERR trap into functions and subshells. `pipefail` makes
+# `curl ... | sh` report curl's failure instead of sh's 0. Errexit covers only
+# unprotected commands, which is why `install()` runs its command bare.
 #
-# `-u` catches typos in variable names (`$HOM` instead of `$HOME` would
-# otherwise expand to nothing and quietly install into the wrong place).
-#
-# `-E` propagates the ERR trap into functions and subshells. Without it the trap
-# set in `install()` never fires for the command it evaluates, so a failure
-# would kill the script with no hint about which tool was being installed.
-#
-# `pipefail` makes `curl ... | sh` report curl's failure rather than the exit
-# code of `sh`, which happily reads an empty script and exits 0.
-#
-# These only apply to commands run unprotected. Anything wrapped in `if`, `||`
-# or `&&` is exempt from errexit, so `install()` deliberately runs its command
-# bare.
-#
-# `./install` sets the same options, but `exec` replaces the process with a
-# fresh `zsh` that starts from its own defaults - shell options are not part of
-# the environment it inherits - so they have to be set again here.
+# `./install` sets these too, but its `exec` starts a fresh zsh without them.
 set -Eeuo pipefail
 
-# What this machine is. Computed once, here, and exported: the `exec` at the
-# bottom starts a fresh `zsh` with this environment, so `inst/install.sh` reads
-# the values back instead of repeating the same `uname` calls and the same
-# architecture mapping.
+# Compute the machine identity once and export it: the `exec` below starts a
+# fresh zsh, and `inst/install.sh` reads the values back instead of repeating
+# the `uname` calls and the architecture mapping.
 DOTFILES_HOME="$HOME/.dotfiles"
 OS="$(uname -s)"
 ARCH="$(uname -m)"
 
-# The names the release assets use, which are neither `uname -m`'s nor each
-# other's.
+# Release-asset names, which match neither `uname -m` nor each other.
 DOTFILES_ARCH="$ARCH"
 case "$ARCH" in
 x86_64) DOTFILES_ARCH="amd64" ;;
@@ -57,11 +41,10 @@ cd -- "$DOTFILES_HOME"
 
 trap 'report_failure' ERR
 
-# The Command Line Tools are what put `clang` / `clang++` in the terminal; a
-# full Xcode is only needed for simulators and iOS work.
+# Command Line Tools provide `clang` / `clang++`; full Xcode is only needed for
+# simulators and iOS work.
 install_command_line_tools() {
-  # `xcode-select -p` happily names a directory that does not exist yet, so ask
-  # the compiler itself whether it runs.
+  # `xcode-select -p` names a directory that may not exist; ask the compiler.
   if /usr/bin/xcrun --find clang >/dev/null 2>&1; then
     skip_info "xcode command line tools"
     return 0
@@ -69,9 +52,8 @@ install_command_line_tools() {
 
   info "install 'xcode command line tools' with: 'softwareupdate -i'"
 
-  # `softwareupdate` lists the tools only while this placeholder file exists.
-  # Same trick as Homebrew's own installer; the download is 1-2 GB, so expect
-  # this step to take a while.
+  # `softwareupdate` lists the tools only while this placeholder exists
+  # (Homebrew's trick); the download is 1-2 GB.
   local placeholder label
   placeholder=/tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress
   sudo touch "$placeholder"
@@ -90,14 +72,12 @@ install_command_line_tools() {
     return 1
   fi
 
-  # Name the target for `report_failure`: this is a multi-minute download, and
-  # a bare "a command failed" would not say what was being installed.
+  # Name the target for `report_failure`: this is a multi-minute download.
   DOTFILES_CURRENT_TARGET="xcode command line tools"
   sudo softwareupdate -i "$label"
   DOTFILES_CURRENT_TARGET=""
 
-  # `softwareupdate` does not always point the developer directory at the tools
-  # it just installed, and `xcrun` then still refuses to find clang.
+  # Point the developer directory at the new tools, or `xcrun` still misses clang.
   if ! /usr/bin/xcrun --find clang >/dev/null 2>&1; then
     DOTFILES_CURRENT_TARGET="xcode command line tools"
     sudo xcode-select --switch /Library/Developer/CommandLineTools
@@ -119,9 +99,7 @@ install_homebrew() {
   script="$(mktemp)"
   curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh -o "$script"
 
-  # The installer asks for the password through `sudo`. With a terminal it can
-  # do that; without one (CI, `./install </dev/null`) it can only run
-  # unattended, which needs passwordless sudo.
+  # Interactive: let `sudo` prompt. Without a tty (CI) it needs passwordless sudo.
   if [ -t 0 ]; then
     /bin/bash "$script"
   else
@@ -132,12 +110,8 @@ install_homebrew() {
   info "install 'homebrew' with: 'install.sh' - done"
 }
 
-# The `zsh` this installation runs under and makes the login shell.
-#
-# On macOS that is the Homebrew copy, the one `install_zsh` just made sure
-# exists and `brew upgrade` keeps current. `command -v zsh` there would find
-# `/bin/zsh` instead - the copy macOS ships, which nothing upgrades - and the
-# one just installed would go unused.
+# The zsh this install runs under and makes the login shell. On macOS that is
+# Homebrew's copy: `/bin/zsh` is never upgraded, so `command -v` is not used.
 zsh_binary() {
   if [ "$OS" = "Darwin" ] && [ -x /opt/homebrew/bin/zsh ]; then
     printf '%s\n' /opt/homebrew/bin/zsh
@@ -154,8 +128,7 @@ install_zsh() {
       return 0
     fi
 
-    # `apt-get install` on its own can pick a package that `apt-get update` has
-    # never seen, or one whose index is days out of date.
+    # `apt-get install` can pick a package the index has never seen or is stale.
     sudo apt-get -q -y update
     info "install 'zsh' with: 'apt-get install'"
     DOTFILES_CURRENT_TARGET="zsh"
@@ -164,8 +137,7 @@ install_zsh() {
     info "install 'zsh' with: 'apt-get install' - done"
     ;;
   Darwin)
-    # macOS ships `/bin/zsh` already, so `type zsh` would find it and skip the
-    # step. Name the copy Homebrew installs instead.
+    # `type zsh` would find macOS's /bin/zsh; check the Homebrew copy instead.
     if [ -x /opt/homebrew/bin/zsh ]; then
       skip_info "zsh"
       return 0
@@ -180,8 +152,7 @@ install_zsh() {
   esac
 }
 
-# Login shell recorded for the current user. Linux keeps it in `/etc/passwd`
-# (read through `getent`), macOS in the directory service (`dscl`).
+# Login shell of the current user: macOS `dscl`, Linux `/etc/passwd` via `getent`.
 login_shell() {
   case "$OS" in
   Darwin) dscl . -read "/Users/$(id -un)" UserShell | awk '{print $2}' ;;
@@ -189,8 +160,7 @@ login_shell() {
   esac
 }
 
-# Make `zsh` the login shell of the current user, so a terminal started
-# tomorrow gets the same shell this installation ran under.
+# Make zsh the login shell, so future terminals match this installation.
 set_login_shell() {
   local zsh_path current
   zsh_path="$(zsh_binary)" || zsh_path=""
@@ -200,8 +170,7 @@ set_login_shell() {
     return 1
   fi
 
-  # `chsh` refuses a shell that `/etc/shells` does not list, which is the case
-  # for the copy Homebrew installs. Linux distributions list theirs already.
+  # `chsh` only accepts shells listed in `/etc/shells`; Homebrew's is not.
   if ! grep -qxF "$zsh_path" /etc/shells; then
     info "add '$zsh_path' to '/etc/shells'"
     DOTFILES_CURRENT_TARGET="zsh in /etc/shells"
@@ -217,8 +186,7 @@ set_login_shell() {
   fi
 
   info "set '$zsh_path' as login shell with: 'chsh -s'"
-  # `chsh` asks for a password on its own, which a CI run has no way to answer,
-  # so go through `sudo` like every other system change here.
+  # `chsh` prompts for a password; go through `sudo` like every other system change.
   DOTFILES_CURRENT_TARGET="zsh login shell"
   sudo chsh -s "$zsh_path" "$(id -un)"
   DOTFILES_CURRENT_TARGET=""
@@ -230,8 +198,8 @@ main() {
   Darwin)
     install_command_line_tools
     install_homebrew
-    # An existing Homebrew that this shell's PATH misses: the installer appends
-    # `brew shellenv` to `~/.zprofile`, which a non-login shell never reads.
+    # An existing Homebrew may be missing from PATH: its installer appends
+    # `brew shellenv` to `~/.zprofile`, which non-login shells skip.
     if ! command -v brew >/dev/null 2>&1; then
       eval "$(/opt/homebrew/bin/brew shellenv)"
     fi
@@ -249,8 +217,7 @@ main() {
   local zsh_path
   zsh_path="$(zsh_binary)"
   info "run the rest of the installation with: '$zsh_path'"
-  # `exec` replaces this process, so `inst/install.sh` runs as the only thing
-  # the user waits on, and its exit code is this script's exit code.
+  # `exec` makes `inst/install.sh` the only process the user waits on, with its exit code.
   exec "$zsh_path" "$DOTFILES_HOME/inst/install.sh"
 }
 

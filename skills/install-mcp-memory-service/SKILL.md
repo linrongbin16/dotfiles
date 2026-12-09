@@ -1,9 +1,9 @@
 ---
 name: install-mcp-memory-service
-description: 用 uv 安装 MCP Memory Service，为 Claude/Codex/DSH/OMP 配置本地 SQLite 和原生 MCP stdio，并验证服务启动。
+description: 用 uv 安装 MCP Memory Service，为 Claude/Codex/OMP 配置本地 SQLite 和原生 MCP stdio，并验证服务启动。
 ---
 
-# 安装 MCP Memory Service 并接入 Claude/Codex/DSH/OMP
+# 安装 MCP Memory Service 并接入 Claude/Codex/OMP
 
 ## 用 uv 安装
 
@@ -46,7 +46,7 @@ claude mcp add -s user memory \
   -- "$HOME/.local/bin/memory" server
 ```
 
-shell 会把 `$HOME` 展开成当前用户的主目录，配置中保存的是展开后的绝对路径。数据库用平台默认路径（见上文），与 Codex/DSH/OMP 配置指向同一个库，四个客户端共享记忆。共享同一数据库的所有客户端须使用相同的 `MCP_EMBEDDING_MODEL`：服务默认的 `all-MiniLM-L6-v2` 与 `paraphrase-multilingual-MiniLM-L12-v2` 同为 384 维，混用不会报错，但两者的向量不可比，语义搜索会失准；后者支持中文。`journal_mode=WAL` 允许多个进程同时读、一个进程写，`busy_timeout` 决定写入方等待锁的毫秒数。命令会写入 `~/.claude.json` 顶层的 `mcpServers.memory`。已有同名注册时先移除，否则 `add` 会报错；local scope 的同名注册还会覆盖 user scope：
+shell 会把 `$HOME` 展开成当前用户的主目录，配置中保存的是展开后的绝对路径。数据库用平台默认路径（见上文），与 Codex/OMP 配置指向同一个库，三个客户端共享记忆。共享同一数据库的所有客户端须使用相同的 `MCP_EMBEDDING_MODEL`：服务默认的 `all-MiniLM-L6-v2` 与 `paraphrase-multilingual-MiniLM-L12-v2` 同为 384 维，混用不会报错，但两者的向量不可比，语义搜索会失准；后者支持中文。`journal_mode=WAL` 允许多个进程同时读、一个进程写，`busy_timeout` 决定写入方等待锁的毫秒数。命令会写入 `~/.claude.json` 顶层的 `mcpServers.memory`。已有同名注册时先移除，否则 `add` 会报错；local scope 的同名注册还会覆盖 user scope：
 
 ```sh
 claude mcp remove memory -s local   # 在原先执行 add 的目录下运行
@@ -73,7 +73,7 @@ codex mcp add mcp-memory-service \
   -- "$HOME/.local/bin/memory" server
 ```
 
-命令写入 `~/.codex/config.toml`（若设置了 `CODEX_HOME`，则写入该目录下的 `config.toml`）中的 `[mcp_servers.mcp-memory-service]` 表，shell 展开 `$HOME` 后保存为绝对路径。已有同名注册（包括 HTTP 注册）时，整张表会被替换，原有的 `url` 等字段一并移除。命令不指定数据库路径，服务使用平台默认位置（见「设置 shell 环境变量」），与 Claude、DSH 共用同一个库。
+命令写入 `~/.codex/config.toml`（若设置了 `CODEX_HOME`，则写入该目录下的 `config.toml`）中的 `[mcp_servers.mcp-memory-service]` 表，shell 展开 `$HOME` 后保存为绝对路径。已有同名注册（包括 HTTP 注册）时，整张表会被替换，原有的 `url` 等字段一并移除。命令不指定数据库路径，服务使用平台默认位置（见「设置 shell 环境变量」），与 Claude、OMP 共用同一个库。
 
 Codex 会以 `memory server` 启动 stdio 子进程。MCP Memory Service 13.2.2 的 `mcp-memory-server` 入口启动的是 Streamable HTTP。启动超时 `startup_timeout_sec` 默认 30 秒，服务实测约 2.5 秒完成初始化，无需设置。 [Codex MCP 配置文档](https://developers.openai.com/codex/mcp)
 
@@ -85,42 +85,9 @@ codex mcp get mcp-memory-service
 
 确认输出显示 `enabled: true` 和 `transport: stdio`。重启 Codex，用 `/mcp` 确认能发现记忆工具，再调用 `memory_health` 检查数据库连接。
 
-## 配置 DSH 的 stdio MCP
-
-DSH（DeepSeek Harness）用内置的 `@deepseek-ai/dsh-mcp-client` 连接 MCP 服务器。上游 `dsh/README.md` 给的是 `streamable-http`（需先常驻 `memory server --http`）；本 Skill 统一改用 `memory server` 的 stdio，与 Claude/Codex 保持一致、无需常驻服务，并复用同一组 env 共享同一个数据库和嵌入模型。服务器写在 profile 的 patch 层 `$DSH_HOME/profiles/<profile>/cordis.patch.yml`（`$DSH_HOME` 默认 `~/.dsh`）：该文件是顶层 YAML 数组，保留已有条目、追加一条 `insert`（`<profile>` 例如 `web`；写到 `$DSH_HOME/cordis.patch.yml` 则对所有 profile 生效）：
-
-```yaml
-- insert:
-    - id: memory-mcp
-      name: '@deepseek-ai/dsh-mcp-client'
-      config:
-        serverName: memory
-        transport: stdio
-        command: !!js process.env.HOME + '/.local/bin/memory'
-        args: ['server']
-        env:
-          MCP_MEMORY_STORAGE_BACKEND: sqlite_vec
-          MCP_MEMORY_SQLITE_PRAGMAS: "journal_mode=WAL,busy_timeout=15000,cache_size=20000"
-          MCP_EMBEDDING_MODEL: paraphrase-multilingual-MiniLM-L12-v2
-          MCP_MEMORY_ONNX_PROVIDERS: CPUExecutionProvider
-          MCP_SEMANTIC_DEDUP_MODE: supersede
-        startupTimeoutMs: 60000
-        toolCallTimeoutMs: 120000
-```
-
-`command` 必须是 `memory` 的绝对路径（`uv tool dir --bin` 下的 `memory`，Windows 为 `memory.exe`）：DSH 从桌面/GUI 或 systemd 启动时不读 shell 配置文件，`~/.local/bin` 未必在 `PATH` 中；DSH 也不展开 `$HOME` 和 `~`，因此用 `!!js` 在加载时拼出绝对路径，实际输出不同时按 `uv tool dir --bin` 修改。已有同名注册（`id: memory-mcp` 或 `serverName: memory`，包括按上游配置的 HTTP 条目）时原地替换，不要再追加：两条 `serverName` 相同的条目会让后加载的一条报错，同一条目也不要同时写在 profile 级和 home 级两层。env 与 Claude/Codex/OMP 一致，四端默认读写同一个数据库，共享记忆，且须使用相同的 `MCP_EMBEDDING_MODEL`。`startupTimeoutMs` 覆盖启动（含 ONNX 模型加载，DSH 的协商会先后起两次进程），`toolCallTimeoutMs` 覆盖单次工具调用；未设 `failOnStartupError`（默认 `false`）时服务启动失败不影响 DSH 启动，只是不出现 `mcp__memory__*` 工具。stdio 比 HTTP 多暴露 `memory_ingest`、`memory_harvest` 等本地工具（13.2.2 实测共 29 个）。
-
-### 验证
-
-```sh
-dsh --profile web --dump-config | grep -A20 'id: memory-mcp'
-```
-
-确认合成配置里该条目只出现一次（`!!js` 表达式原样显示，启动时才求值）。重启 DSH 宿主后新建会话，调用 `mcp__memory__memory_health`，确认 `backend` 为 `sqlite-vec`、`embedding_model` 为 `paraphrase-multilingual-MiniLM-L12-v2`。回滚时删除该 `- insert` 条目并重启；改动前建议先备份该文件。
-
 ## 配置 OMP 的 stdio MCP
 
-OMP 的原生用户级 MCP 配置是 `~/.omp/agent/mcp.json`（命名 profile 为 `~/.omp/profiles/<name>/agent/mcp.json`，`PI_CODING_AGENT_DIR` 可改写默认目录）。OMP 会翻译项目级的 `.claude/.mcp.json`、`.codex/config.toml`、`opencode.json`，但不读取 Claude/Codex 的用户级配置，所以 Claude/Codex/DSH 的注册不会自动出现在 OMP，必须单独写这个文件。文件不存在时直接创建：
+OMP 的原生用户级 MCP 配置是 `~/.omp/agent/mcp.json`（命名 profile 为 `~/.omp/profiles/<name>/agent/mcp.json`，`PI_CODING_AGENT_DIR` 可改写默认目录）。OMP 会翻译项目级的 `.claude/.mcp.json`、`.codex/config.toml`、`opencode.json`，但不读取 Claude/Codex 的用户级配置，所以 Claude/Codex 的注册不会自动出现在 OMP，必须单独写这个文件。文件不存在时直接创建：
 
 ```json
 {
@@ -147,10 +114,10 @@ OMP 的原生用户级 MCP 配置是 `~/.omp/agent/mcp.json`（命名 profile �
 - `memory server` 默认就是 stdio；`mcp-memory-server` 和 `memory-server` 入口启动的是 Streamable HTTP，不要写进 stdio 配置。
 - OMP 在发现配置时展开 `command`、`args`、`env`、`cwd` 里的 `${VAR}` / `${VAR:-default}`；不想依赖展开就把 `command` 写成 `uv tool dir --bin` 下的绝对路径。OMP 的 daemon 和会话不读 shell 配置文件，所以 env 必须在文件里写全，不能只靠 `~/.zshrc`。
 - `cwd` 参与 stdio 进程的共享键（`command`、`args`、`cwd`、`env` 以及含 `TOKEN`/`SECRET`/`CONFIG` 等字样的继承环境变量）。写成 `${HOME}` 让服务不依赖当前项目目录，进程规格在各项目间保持稳定。注意本服务用 Python MCP SDK，属于需要 `initialize` 握手的旧协议服务：OMP 按会话各起一个进程（只有 2026-07-28 及以后版本的服务才跨会话共用一个进程），`cwd` 不会把多个会话合并成一个进程。
-- `timeout` 是单个 MCP 请求的毫秒数，`0` 关闭客户端超时；默认工具调用 10 分钟、其他 30 秒。这里取 120 秒，与 DSH 的 `toolCallTimeoutMs` 一致。
-- env 与 Claude/Codex/DSH 完全一致，四端读写同一个 SQLite 库。共享库的客户端必须使用相同的 `MCP_EMBEDDING_MODEL`，否则向量不可比、搜索失真。
+- `timeout` 是单个 MCP 请求的毫秒数，`0` 关闭客户端超时；默认工具调用 10 分钟、其他 30 秒。这里取 120 秒。
+- env 与 Claude/Codex 完全一致，三端读写同一个 SQLite 库。共享库的客户端必须使用相同的 `MCP_EMBEDDING_MODEL`，否则向量不可比、搜索失真。
 - stdio 暴露全部 29 个工具（含仅本地可用的 `memory_ingest`、`memory_harvest`），在 OMP 里名为 `mcp__memory__memory_health`、`mcp__memory__memory_store` 等；OMP 自带的 `retain`/`recall` 记忆工具与它们并存，互不覆盖。
-- 四个客户端同时运行时，每个客户端各起一个 `memory server` 进程：`journal_mode=WAL` 支持多进程并发读、单进程写，`busy_timeout` 让写入方等待锁而不是立即失败。每个进程都会加载一份 ONNX 嵌入模型（独立内存占用）；如果内存吃紧，才考虑改用常驻 HTTP 服务，否则 stdio 最省事。
+- 三个客户端同时运行时，每个客户端各起一个 `memory server` 进程：`journal_mode=WAL` 支持多进程并发读、单进程写，`busy_timeout` 让写入方等待锁而不是立即失败。每个进程都会加载一份 ONNX 嵌入模型（独立内存占用）；如果内存吃紧，才考虑改用常驻 HTTP 服务，否则 stdio 最省事。
 - OMP 默认由每用户 daemon 托管 MCP 服务，会话通过 tunnel 附着；`/mcp list` 显示运行状态、pid 和共享会话数，`omp ps` 列出托管的进程。
 
 ### 验证

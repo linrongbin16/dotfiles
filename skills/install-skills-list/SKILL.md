@@ -7,7 +7,7 @@ metadata:
 
 # 安装或更新 skills 清单
 
-安装位置：各 agent 的 skills 目录（`~/.dsh/skills`、`~/.claude/skills`、`~/.codex/skills`、`~/.omp/agent/skills`）。
+安装位置：各 agent 的 skills 目录（`~/.claude/skills`、`~/.codex/skills`、`~/.omp/agent/skills`）。
 默认只安装条目链接所指向的单个 skill；仅在条目明确标注「全部子 skills」时，才安装该目录下的每个子 skill。
 注意：不要删除已经存在的 skills，只安装或更新。
 
