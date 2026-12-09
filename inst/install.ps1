@@ -797,6 +797,16 @@ function Harness()
   # omp resolves the `@` import the same way, from its agent directory.
   AddImportLine -path (Join-Path (OmpHome) 'AGENTS.md') -line "@$repoSlash/omp/agent/AGENTS.md"
 
+  # Seed omp's `config.yml` (the TUI settings this checkout ships) when omp has none yet. omp
+  # writes its own state into that file (`setupVersion`, `modelRoles`), so an existing one is the
+  # user's and is left untouched - like the seeded `codex/AGENTS.md` and `dsh/AGENTS.md` below.
+  $ompConfig = Join-Path (OmpHome) 'config.yml'
+  $ompConfigSource = Join-Path $repoRoot 'omp\agent\config.yml'
+  if (-not (Test-Path -LiteralPath $ompConfig) -or (Get-Item -LiteralPath $ompConfig).Length -eq 0)
+  {
+    Copy-Item -Path $ompConfigSource -Destination $ompConfig -Force
+  }
+
   # codex has no import syntax, so seed the file with this checkout's `codex/AGENTS.md` when it is
   # missing or empty; an existing file is the user's own and is left untouched.
   $codexMd = Join-Path $env:USERPROFILE '.codex\AGENTS.md'
@@ -918,13 +928,20 @@ function RemoveItemNoFollow()
 }
 
 # omp's agent directory: `~/.omp/agent`, unless `PI_CODING_AGENT_DIR` relocates it.
+# `PI_CONFIG_DIR` renames the `.omp` root the agent directory lives under, and
+# `PI_CODING_AGENT_DIR` replaces that directory whole.
 function OmpHome()
 {
   if ($env:PI_CODING_AGENT_DIR)
   {
     return $env:PI_CODING_AGENT_DIR
   }
-  return Join-Path $env:USERPROFILE '.omp\agent'
+  $configDir = if ($env:PI_CONFIG_DIR)
+  { $env:PI_CONFIG_DIR 
+  } else
+  { '.omp' 
+  }
+  return Join-Path (Join-Path $env:USERPROFILE $configDir) 'agent'
 }
 
 # Directory each agent reads its skills from. `dsh` honours `DSH_HOME` and `omp` honours
