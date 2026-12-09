@@ -40,11 +40,12 @@ _is_interactive() {
 #   CODEX_THREAD_ID  Codex CLI shell commands
 #   CURSOR_AGENT     Cursor Agent
 #   GEMINI_CLI       Gemini CLI
+#   OMPCODE          omp (it also sets CLAUDECODE and `AGENT=1` for compatibility)
 #   OPENCODE         OpenCode (it also sets a very generic `AGENT=1`)
 #   PI_CODING_AGENT  pi (>= 0.67.1)
 #   DSH_SHELL        dsh shell tool
 _is_agent() {
-  [ -n "${AI_AGENT:-}${CLAUDECODE:-}${CODEX_THREAD_ID:-}${CURSOR_AGENT:-}${GEMINI_CLI:-}${OPENCODE:-}${PI_CODING_AGENT:-}${DSH_SHELL:-}" ]
+  [ -n "${AI_AGENT:-}${CLAUDECODE:-}${CODEX_THREAD_ID:-}${CURSOR_AGENT:-}${GEMINI_CLI:-}${OMPCODE:-}${OPENCODE:-}${PI_CODING_AGENT:-}${DSH_SHELL:-}" ]
 }
 
 # ls
