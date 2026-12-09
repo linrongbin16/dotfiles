@@ -9,6 +9,8 @@ My dot files.
 > - `dsh/AGENTS.md` is from [DSH/deepseek-flash-system-prompt.md](https://github.com/Continuum-AI-Corp/OrcaReplay/blob/main/prompt/DSH/deepseek-flash-system-prompt.md).
 > - `claude/CLAUDE.md` is from [CLAUDECODE/claude-fable-5-1-print-system-prompt](https://github.com/Continuum-AI-Corp/OrcaReplay/blob/main/prompt/CLAUDECODE/claude-fable-5-1-print-system-prompt.md).
 > - `codex/AGENTS.md` is from [CODEX/gpt-6-sol-system-prompt.md](https://github.com/Continuum-AI-Corp/OrcaReplay/blob/main/prompt/CODEX/gpt-6-sol-system-prompt.md).
+>
+> `omp/agent/AGENTS.md` is original; it is not derived from that repository.
 
 ## Install
 

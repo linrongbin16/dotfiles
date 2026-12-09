@@ -8,21 +8,25 @@ Scope: compare `omp` (oh-my-pi) wiring against `claude`, `codex`, `dsh` across
 entirely absent, and the README provenance list omits omp. Nothing else is
 omp-incomplete.
 
+**Update:** #134 fixed findings 1-3: `inst/install.ps1` installs and wires omp,
+the stale comments are corrected, and the README records the omp instruction
+file. Finding 4 (optional CI pre-install) is still open.
+
 ## Parity table
 
 | Surface | claude | codex | dsh | omp (Linux/mac) | omp (Windows) |
 |---|---|---|---|---|---|
-| CLI install | yes | yes | yes | yes (`inst/install.sh:201`) | no |
-| instruction file wiring | yes (import) | yes (seed) | yes (seed) | yes (import) | no |
-| shared skills routing | yes | yes | yes | yes | no |
-| skills dir resolution | yes | yes | yes | yes | no |
+| CLI install | yes | yes | yes | yes (`inst/install.sh:201`) | yes (`inst/install.ps1`) |
+| instruction file wiring | yes (import) | yes (seed) | yes (seed) | yes (import) | yes (import) |
+| shared skills routing | yes | yes | yes | yes | yes |
+| skills dir resolution | yes | yes | yes | yes | yes |
 | agent-shell detection | yes | yes | yes | yes (`OMPCODE`/`CLAUDECODE`) | n/a |
 | skill docs mention it | yes | yes | yes | yes | yes |
-| README provenance | yes | yes | yes | **missing** | — |
+| README provenance | yes | yes | yes | yes | yes |
 
 ## Findings
 
-### 1. `inst/install.ps1` has zero omp handling (blocking)
+### 1. `inst/install.ps1` has zero omp handling (blocking) — **DONE (#134)**
 
 Five independent gaps, all in one file:
 
@@ -66,7 +70,11 @@ AddImportLine -path (Join-Path $env:USERPROFILE '.omp\agent\AGENTS.md') `
 Caveat: omp's installer adds its own **user** PATH entry; the parent process
 will not see it, hence `AddProcessPathEntry` for the verification probe.
 
-### 2. Stale Windows comments (cosmetic, same file)
+**Done in #134:** all five gaps are closed. The implementation also honours
+`PI_INSTALL_DIR` for the binary directory and `PI_CODING_AGENT_DIR` for the
+agent directory, so a relocated install is still found.
+
+### 2. Stale Windows comments (cosmetic, same file) — **DONE (#134)**
 
 - `:691` "Install claude/codex/dsh/pnpm"
 - `:852` "install claude/codex/dsh"
@@ -75,13 +83,13 @@ will not see it, hence `AddProcessPathEntry` for the verification probe.
 
 Update while adding omp.
 
-### 3. README provenance list omits omp
+### 3. README provenance list omits omp — **DONE (#134)**
 
 `README.md:7-11` lists derivation for `dsh/`, `claude/`, `codex/` only.
 `omp/agent/AGENTS.md` is undocumented there — add its source (OrcaReplay PI
 prompt) or state it is original.
 
-### 4. CI: no Windows pre-install for omp
+### 4. CI: no Windows pre-install for omp — **open (optional)**
 
 `.github/workflows/ci.yml:76-91` pre-installs only dsh to shorten the Windows
 matrix. Once omp is in `Harness()`, all four Windows legs download it from the
@@ -111,6 +119,9 @@ like dsh. Not a correctness gap — Unix CI already exercises omp via `_harness`
   `~/.omp/profiles/<name>/agent/skills`; skills install only into the default
   profile. Not a claude/codex/dsh parity issue, but a real limitation.
 - Empty untracked dirs `.tmp-config-backup/`, `.tmp-skills/` in the worktree —
-  hygiene only, not omp-related.
+  hygiene only, not omp-related. Not present in the #134 worktree.
 - `bash -n dotfiles.sh` and `zsh -n inst/install.sh` pass; `pwsh` is not
   installed here, so the PowerShell changes cannot be syntax-checked locally.
+  **Resolved in #134:** the AST parses clean, and the extracted routing,
+  `SkillsDir`, `OmpHome`, and `AddImportLine` functions were executed directly
+  (the installer `Main` was not run).
