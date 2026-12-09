@@ -1,0 +1,16 @@
+symbolPreset: nerd
+composer:
+  shape: borderless
+theme:
+  dark: titanium
+update:
+  auto: true
+statusLine:
+  preset: ascii
+  separator: none
+  contextLine: annotated
+tui:
+  maxFps: 15
+display:
+  toolActivity: concise
+hideThinkingBlock: true
