@@ -750,28 +750,84 @@ function Harness()
   # The agent (a Node program) resolves `/` in `@` imports on Windows too.
   $repoRoot = Split-Path -Parent $PSScriptRoot
   $repoSlash = $repoRoot -replace '\\', '/'
-  AddImportLine -path (Join-Path $env:USERPROFILE '.claude\CLAUDE.md') -line "@$repoSlash/claude/CLAUDE.md"
+  $claudeMd = Join-Path $env:USERPROFILE '.claude\CLAUDE.md'
+  AddImportLine -path $claudeMd -line "@$repoSlash/AGENTS.md"
 
   # omp resolves the `@` import from its agent directory too.
-  AddImportLine -path (Join-Path (OmpHome) 'AGENTS.md') -line "@$repoSlash/omp/agent/AGENTS.md"
+  $ompMd = Join-Path (OmpHome) 'AGENTS.md'
+  AddImportLine -path $ompMd -line "@$repoSlash/AGENTS.md"
 
-  # Seed omp's `config.yml` only when empty: omp writes its own state there.
-  # Same for `codex/AGENTS.md` below.
-  $ompConfig = Join-Path (OmpHome) 'config.yml'
-  $ompConfigSource = Join-Path $repoRoot 'omp\agent\config.yml'
-  if (-not (Test-Path -LiteralPath $ompConfig) -or (Get-Item -LiteralPath $ompConfig).Length -eq 0)
-  {
-    Copy-Item -Path $ompConfigSource -Destination $ompConfig -Force
-  }
-
-  # codex has no import syntax: seed `codex/AGENTS.md` when missing or empty; an
-  # existing file is the user's.
+  # codex has no import syntax: embed the shared block in `~/.codex/AGENTS.md`.
+  # The block is delimited by `<!-- .dotfiles/AGENTS.md -->`; a later install
+  # replaces only that block and leaves the user's own text around it alone.
   $codexMd = Join-Path $env:USERPROFILE '.codex\AGENTS.md'
-  $codexAgents = Join-Path $repoRoot 'codex\AGENTS.md'
+  $agentsMd = Join-Path $repoRoot 'AGENTS.md'
+  $marker = '<!-- .dotfiles/AGENTS.md -->'
   New-Item -ItemType Directory -Path (Split-Path $codexMd) -Force | Out-Null
+
   if (-not (Test-Path -LiteralPath $codexMd) -or (Get-Item -LiteralPath $codexMd).Length -eq 0)
   {
-    Copy-Item -Path $codexAgents -Destination $codexMd -Force
+    Copy-Item -Path $agentsMd -Destination $codexMd -Force
+  }
+  else
+  {
+    $encoding = GetProfileEncoding -path $codexMd
+    $content = [System.IO.File]::ReadAllText($codexMd, $encoding)
+
+    # Keep the file's own line ending: rewriting a CRLF file as LF creates diff
+    # churn and makes a second install differ from the first.
+    $newLine = "`n"
+    if ($content.Contains("`r`n"))
+    {
+      $newLine = "`r`n"
+    }
+
+    # A marker is a whole line, never a substring of one of the user's lines.
+    $markerPattern = '(?m)^' + [regex]::Escape($marker) + '(?=\r?\n|\z)'
+    $markerMatches = [regex]::Matches($content, $markerPattern)
+
+    $blockEncoding = GetProfileEncoding -path $agentsMd
+    $block = [System.IO.File]::ReadAllText($agentsMd, $blockEncoding)
+    # The block comes from this checkout; write it in the file's line-ending style.
+    $block = [regex]::Replace($block, "\r?\n", $newLine)
+
+    if ($markerMatches.Count -eq 0)
+    {
+      # Existing user content with no managed block: keep it and append the block.
+      $prefix = ''
+      if ($content.Length -gt 0 -and -not $content.EndsWith("`n"))
+      {
+        $prefix = $newLine
+      }
+      [System.IO.File]::AppendAllText($codexMd, "$prefix$block", $encoding)
+    }
+    elseif ($markerMatches.Count -eq 2)
+    {
+      # Splice only the marked region, so user content before and after keeps
+      # its bytes (line endings included) and repeated runs are stable.
+      $start = $markerMatches[0].Index
+      $end = $markerMatches[1].Index + $markerMatches[1].Length
+      if ($content.Length - $end -ge 2 -and $content.Substring($end, 2) -ceq "`r`n")
+      {
+        $end += 2
+      }
+      elseif ($content.Length - $end -ge 1 -and $content.Substring($end, 1) -ceq "`n")
+      {
+        $end += 1
+      }
+
+      $updated = $content.Substring(0, $start) + $block
+      if ($end -lt $content.Length -and -not $block.EndsWith("`n"))
+      {
+        $updated += $newLine
+      }
+      $updated += $content.Substring($end)
+      [System.IO.File]::WriteAllText($codexMd, $updated, $encoding)
+    }
+    else
+    {
+      Warn "'$codexMd' has $($markerMatches.Count) '$marker' markers, skip..."
+    }
   }
 }
 
