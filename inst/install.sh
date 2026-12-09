@@ -222,8 +222,14 @@ _harness() {
   fi
 
   # Setup `~/.omp/agent/AGENTS.md` with an import of this checkout's `omp/agent/AGENTS.md`.
-  local omp_md="$HOME/.omp/agent/AGENTS.md" omp_import="@$DOTFILES_HOME/omp/agent/AGENTS.md"
-  mkdir -p "$HOME/.omp/agent"
+  # `agent_home` and not a literal `$HOME/.omp/agent`: omp relocates that directory through
+  # `PI_CODING_AGENT_DIR` / `PI_CONFIG_DIR`, and an import written to the default location would
+  # then never be read.
+  local omp_home omp_md omp_import
+  omp_home="$(agent_home omp)"
+  omp_md="$omp_home/AGENTS.md"
+  omp_import="@$DOTFILES_HOME/omp/agent/AGENTS.md"
+  mkdir -p "$omp_home"
   if ! grep -qxF "$omp_import" "$omp_md" 2>/dev/null; then
     # `>>` on an unterminated last line would glue the import onto it, where it
     # stops being an import.
@@ -231,6 +237,14 @@ _harness() {
       printf '\n' >>"$omp_md"
     fi
     printf '%s\n' "$omp_import" >>"$omp_md"
+  fi
+
+  # Seed omp's `config.yml` (the TUI settings this checkout ships) when omp has none yet. omp
+  # writes its own state into that file (`setupVersion`, `modelRoles`), so an existing one is the
+  # user's and is left untouched - like the seeded `codex/AGENTS.md` and `dsh/AGENTS.md` above.
+  local omp_config="$omp_home/config.yml" omp_config_source="$DOTFILES_HOME/omp/agent/config.yml"
+  if [ ! -s "$omp_config" ]; then
+    cp "$omp_config_source" "$omp_config"
   fi
 
   # Setup `~/.dsh/AGENTS.md`. dsh has no import syntax, so seed the file with
@@ -284,12 +298,14 @@ ghostty_configs() {
 # Home of each agent (`~/.dsh`, `~/.codex`, `~/.claude`, `~/.omp/agent`): the
 # directory that holds its skills and its instruction file. `dsh` honours
 # `DSH_HOME` and `omp` honours `PI_CODING_AGENT_DIR`, the same way their CLIs do.
+# `omp` also reads `PI_CONFIG_DIR`, which renames the `.omp` root the agent
+# directory lives under; `PI_CODING_AGENT_DIR` replaces that directory whole.
 agent_home() {
   case "$1" in
   dsh) printf '%s' "${DSH_HOME:-$HOME/.dsh}" ;;
   codex) printf '%s' "$HOME/.codex" ;;
   claude) printf '%s' "$HOME/.claude" ;;
-  omp) printf '%s' "${PI_CODING_AGENT_DIR:-$HOME/.omp/agent}" ;;
+  omp) printf '%s' "${PI_CODING_AGENT_DIR:-$HOME/${PI_CONFIG_DIR:-.omp}/agent}" ;;
   *)
     info "unknown agent '$1'"
     return 1
