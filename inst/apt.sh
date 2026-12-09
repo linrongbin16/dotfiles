@@ -1,7 +1,6 @@
 #!/bin/bash
 
-# Sourced from `inst/install.sh`, fail loudly instead of expanding to empty
-# strings when this file is sourced on its own.
+# Sourced from `inst/install.sh`; fail loudly if sourced standalone.
 : "${DOTFILES_ARCH:?DOTFILES_ARCH is not set - source this file from inst/install.sh}"
 : "${IS_ARM:?IS_ARM is not set - source this file from inst/install.sh}"
 
@@ -29,8 +28,7 @@ install_difftastic() {
   local bin
   bin="$HOME/.local/bin/difft"
 
-  # The release archives are named by Rust target triple, not by
-  # `$DOTFILES_ARCH`.
+  # Release archives use Rust target triples, not `$DOTFILES_ARCH`.
   local target
   case "$DOTFILES_ARCH" in
   amd64) target="x86_64-unknown-linux-gnu" ;;
@@ -47,8 +45,7 @@ install_difftastic() {
   curl -fsSL "https://github.com/Wilfred/difftastic/releases/download/${tag}/difft-${tag}-${target}.tar.gz" -o "$tmp/difft.tar.gz"
   tar -xzf "$tmp/difft.tar.gz" -C "$tmp"
   mkdir -p "$HOME/.local/bin"
-  # `command` bypasses the `install()` helper from `util.sh` - `install(1)`
-  # is the shell function's name too, and the function would swallow the flags.
+  # `command install` bypasses the `install()` helper, which would swallow flags.
   command install -m 755 "$tmp/difft" "$bin"
   rm -rf "$tmp"
 }
@@ -61,7 +58,7 @@ install_go() {
 
 install_bat() {
   sudo apt-get install -q -y bat
-  # -f/-n make this safe to re-run (and under CI's `set -e`)
+  # -f/-n keep this re-runnable under `set -e`.
   sudo ln -sfn /usr/bin/batcat /usr/bin/bat
 }
 

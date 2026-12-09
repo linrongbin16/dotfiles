@@ -1,13 +1,11 @@
-# Bootstrap: make sure PowerShell 7 is installed, then hand over to `inst/install.ps1`.
-#
-# This script is the only one that may run under `powershell.exe` (5.1), and it does one thing there:
-# install `pwsh.exe`.
+# Bootstrap: the only script that may run under `powershell.exe` (5.1), where it
+# installs `pwsh.exe` and hands over to `inst/install.ps1`.
 
-# A failing cmdlet aborts the installation instead of being printed and then silently ignored.
+# A failing cmdlet aborts the install instead of being silently ignored.
 $ErrorActionPreference = 'Stop'
 
-# The arguments this script was called with, so `InvokeInstaller` can forward them verbatim (`$args`
-# is per-function inside a function body).
+# The caller's arguments, forwarded verbatim by `InvokeInstaller` (`$args` is
+# per-function).
 $scriptArgs = @($args)
 
 function Info([string]$content)
@@ -15,11 +13,8 @@ function Info([string]$content)
   Write-Host "[dotfiles] - $content"
 }
 
-# Whether `$exe` is a usable `pwsh.exe`, i.e. one that answers with a PowerShell version number.
-#
-# `Get-Command` is not enough: an *app execution alias* registered by winget is reported even when the
-# package behind it is gone. Requiring a bare number back (rather than an exit code) is what tells a
-# PowerShell from a binary that merely accepted the flags.
+# Whether `$exe` is a usable `pwsh.exe`. `Get-Command` can report a winget app
+# alias whose package is gone, so require a bare version number back.
 function TestPwsh([string]$exe)
 {
   $previous = $ErrorActionPreference
@@ -34,8 +29,8 @@ function TestPwsh([string]$exe)
   return $LASTEXITCODE -eq 0 -and "$version" -match '^\d+$'
 }
 
-# The `pwsh.exe` to run `inst/install.ps1` with, or `$null` when there is none. The well-known
-# locations cover a fresh install, which updates the *user* PATH this process does not pick up.
+# The `pwsh.exe` to run the installer with, or `$null`. Well-known paths cover a
+# fresh install that only updated the user PATH.
 function ResolvePwsh()
 {
   $exe = Get-Command -Name "pwsh.exe" -CommandType Application -ErrorAction SilentlyContinue |
@@ -60,9 +55,6 @@ function ResolvePwsh()
 }
 
 # Install PowerShell 7 through winget unless `pwsh.exe` already works.
-#
-# `--no-upgrade` keeps this an installation, not an upgrade; `--source winget` keeps it from picking a
-# same-named package out of the msstore source.
 function InstallPwsh()
 {
   if (-not (Get-Command -Name "winget.exe" -CommandType Application -ErrorAction SilentlyContinue))
@@ -75,7 +67,7 @@ function InstallPwsh()
   $ErrorActionPreference = 'Continue'
   try
   {
-    # `--disable-interactivity`: winget otherwise waits for a key press on a prompt nobody sees.
+    # `--disable-interactivity`: winget otherwise waits for a key press.
     & winget.exe install --exact --id Microsoft.PowerShell --source winget --no-upgrade `
       --accept-source-agreements --accept-package-agreements --disable-interactivity
   } finally
@@ -83,8 +75,7 @@ function InstallPwsh()
     $ErrorActionPreference = $previous
   }
 
-  # 0 is "installed"; -1978335135 is "the package version is already installed, installation
-  # cancelled", which means "there is one, go find it", not "this failed".
+  # 0 = installed; -1978335135 = this version already is, so go find it.
   if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne -1978335135)
   {
     throw "winget failed to install 'Microsoft.PowerShell' (exit ${LASTEXITCODE})"
@@ -93,9 +84,6 @@ function InstallPwsh()
 }
 
 # Run `inst/install.ps1` under `pwsh.exe` and exit with its code.
-#
-# `-NoProfile`: the profile of a fresh machine is not configured yet, and one left over from an
-# earlier installation would source `dotfiles.ps1` into the installer.
 function InvokeInstaller([string]$pwsh)
 {
   $installer = Join-Path $PSScriptRoot "inst\install.ps1"
@@ -105,15 +93,15 @@ function InvokeInstaller([string]$pwsh)
   }
 
   Info "run '${installer}' with '${pwsh}'"
+  # `-NoProfile`: a leftover profile would source `dotfiles.ps1` into the installer.
   & $pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File $installer @scriptArgs
   exit $LASTEXITCODE
 }
 
 try
 {
-  # Everything below resolves paths relative to the checkout, so it must not depend on where the
-  # caller happened to be. `Push-Location` rather than `Set-Location`: this script exits from
-  # `InvokeInstaller`, and a `Set-Location` would take effect in the caller's session too.
+  # Resolve paths from the checkout, not the caller's cwd; `Push-Location` so the
+  # change does not leak back into the caller's session.
   Push-Location -LiteralPath $PSScriptRoot
   try
   {

@@ -1,31 +1,25 @@
 #!/bin/zsh
 
-# Sourced by `.zshrc`, and safe to source from `bash` as well. zsh is the
-# primary target: the blocks that need it (`git-prompt.zsh`, `bindkey`,
-# `setopt`) are skipped instead of emulated, so the aliases, PATH entries and
-# `TERM` below still apply to bash.
+# Sourced by `.zshrc` and safe from `bash` too: zsh-only blocks (`git-prompt.zsh`,
+# `bindkey`, `setopt`) are skipped, while aliases, PATH and `TERM` still apply.
 
-# performance
-# Apple M1 chip is 61440 by default; fall back to the classic 10240
+# performance: Apple M1 defaults to 61440; fall back to the classic 10240.
 ulimit -n 61440 2>/dev/null || ulimit -n 10240
 ulimit -u 2660
 
-# Which shell is sourcing this file, not which one is the login shell: `$SHELL`
-# is still `/bin/zsh` inside a bash subshell, where `bindkey` does not exist.
+# The sourcing shell, not the login shell: `$SHELL` stays `/bin/zsh` in a bash
+# subshell, where `bindkey` does not exist.
 if [ -n "${ZSH_VERSION:-}" ]; then
   DOTFILES_SHELL=zsh
 else
   DOTFILES_SHELL=bash
 fi
 
-# shell predicates
+# shell predicates: cheap builtins, so they run first; the blocks below then
+# decide whether to intercept a command and whether the tool exists.
 #
-# Shared by the blocks below: decide *whether* to take a command over, then
-# whether the tool is installed. Both are cheap builtins, so they run first.
-#
-# `_is_interactive` reads `$-`, which carries `i` only in an interactive shell
-# (bash and zsh both set it). A CI run of this file, a plain script, cron, or
-# `ssh host cmd` therefore never installs command interception.
+# `_is_interactive` reads `$-` (`i` only in an interactive shell, in both bash
+# and zsh), so CI, plain scripts, cron and `ssh host cmd` skip interception.
 _is_interactive() {
   case $- in
   *i*) return 0 ;;
@@ -33,8 +27,7 @@ _is_interactive() {
   esac
 }
 
-# `_is_agent` detects a shell spawned by a coding agent from the marker
-# variables each CLI injects:
+# `_is_agent` detects a shell spawned by a coding agent from its marker:
 #   AI_AGENT         Claude Code (>= 2.1.138), OpenCode, pi, GitHub Copilot CLI
 #   CLAUDECODE       Claude Code, the widest Claude marker
 #   CODEX_THREAD_ID  Codex CLI shell commands
@@ -43,9 +36,8 @@ _is_interactive() {
 #   OMPCODE          omp (it also sets CLAUDECODE and `AGENT=1` for compatibility)
 #   OPENCODE         OpenCode (it also sets a very generic `AGENT=1`)
 #   PI_CODING_AGENT  pi (>= 0.67.1)
-#   DSH_SHELL        dsh shell tool
 _is_agent() {
-  [ -n "${AI_AGENT:-}${CLAUDECODE:-}${CODEX_THREAD_ID:-}${CURSOR_AGENT:-}${GEMINI_CLI:-}${OMPCODE:-}${OPENCODE:-}${PI_CODING_AGENT:-}${DSH_SHELL:-}" ]
+  [ -n "${AI_AGENT:-}${CLAUDECODE:-}${CODEX_THREAD_ID:-}${CURSOR_AGENT:-}${GEMINI_CLI:-}${OMPCODE:-}${OPENCODE:-}${PI_CODING_AGENT:-}" ]
 }
 
 # ls
@@ -64,20 +56,11 @@ alias gcm="git commit"
 
 # gh
 #
-# Use the `gh` account that belongs to the repository. `github.user` is read
-# from the git config, so an `includeIf` section can override it per directory
-# the same way `user.name` / `user.email` are switched:
-#
-#   [includeIf "gitdir:~/work/"]
-#     path = ~/.gitconfig-work
-#
-# The wrapper fetches that account's token and hands it to `gh` through
-# `GH_TOKEN` for this invocation only, leaving the shell's active account
-# untouched. `command gh` is deliberate: a bare `gh` here would call this
-# function again.
-#
-# `printf ... >&2` rather than zsh's `print -u2`: this file is sourced by bash
-# too, where `print` does not exist.
+# Use the `gh` account that belongs to the repository: `github.user` from git
+# config (an `includeIf` can override it per directory), whose token is passed
+# through `GH_TOKEN` for this call only, leaving the active account untouched.
+# `command gh` avoids recursing into this function; `printf ... >&2` works in
+# bash, where zsh's `print -u2` does not exist.
 gh() {
   local u token
   u=$(command git config github.user 2>/dev/null)
@@ -164,8 +147,7 @@ if [ "$DOTFILES_SHELL" = "zsh" ] && [ -f "$HOME/.zsh/git-prompt.zsh/git-prompt.z
   ZSH_THEME_GIT_PROMPT_UPSTREAM_SYMBOL="%{$fg_bold[yellow]%}⟳"
   ZSH_THEME_GIT_PROMPT_STASHED="%{$fg[blue]%}⚑"
 
-  # `$(gitprompt)` is only expanded when PROMPT_SUBST is on. The plugin sets it
-  # for its own prompt, but the prompt is built here, so ask for it here.
+  # `$(gitprompt)` expands only with PROMPT_SUBST; the prompt is built here.
   setopt PROMPT_SUBST
 
   PROMPT=$'%F{blue}%~%f %b$(gitprompt)%f

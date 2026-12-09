@@ -6,7 +6,6 @@ My dot files.
 
 > Below agent instruction files are modified from [Continuum-AI-Corp/OrcaReplay](https://github.com/Continuum-AI-Corp/OrcaReplay/blob/main/prompt/):
 >
-> - `dsh/AGENTS.md` is from [DSH/deepseek-flash-system-prompt.md](https://github.com/Continuum-AI-Corp/OrcaReplay/blob/main/prompt/DSH/deepseek-flash-system-prompt.md).
 > - `claude/CLAUDE.md` and `omp/agent/AGENTS.md` is from [CLAUDECODE/claude-fable-5-1-print-system-prompt](https://github.com/Continuum-AI-Corp/OrcaReplay/blob/main/prompt/CLAUDECODE/claude-fable-5-1-print-system-prompt.md).
 > - `codex/AGENTS.md` is from [CODEX/gpt-6-sol-system-prompt.md](https://github.com/Continuum-AI-Corp/OrcaReplay/blob/main/prompt/CODEX/gpt-6-sol-system-prompt.md).
 

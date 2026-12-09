@@ -73,22 +73,6 @@ jobs:
         shell: bash
         id: extract_branch
       - uses: ilammy/msvc-dev-cmd@v1
-      # Install dsh to reduce install.ps1 running time
-      - name: Pre-install dsh
-        shell: pwsh
-        run: |
-          # `pnpm add -g` writes the shims of global packages to `%LOCALAPPDATA%\pnpm\bin` and refuses
-          # to run while that directory is not on PATH.
-          $pnpmBin = Join-Path $env:LOCALAPPDATA 'pnpm\bin'
-          $env:Path = "$pnpmBin;$env:Path"
-          npx --yes pnpm@latest add -g '@deepseek-ai/dsh'
-          if ($LASTEXITCODE -ne 0)
-          {
-            throw "pnpm failed to install '@deepseek-ai/dsh' (exit $LASTEXITCODE)"
-          }
-          # Export the directory for install.ps1, so it finds `dsh`.
-          "$pnpmBin" >> $env:GITHUB_PATH
-          dsh --version
       - name: Install dotfiles
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
