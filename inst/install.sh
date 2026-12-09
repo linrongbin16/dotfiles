@@ -212,16 +212,13 @@ _harness() {
     printf '%s\n' "$claude_import" >>"$claude_md"
   fi
 
-  # Setup `~/.codex/AGENTS.md` with an import of this checkout's `codex/AGENTS.md`
-  local codex_md="$HOME/.codex/AGENTS.md" codex_import="@$DOTFILES_HOME/codex/AGENTS.md"
+  # Setup `~/.codex/AGENTS.md`. codex has no import syntax, so seed the file with
+  # this checkout's `codex/AGENTS.md` when it is missing or empty; an existing
+  # file is the user's own and is left untouched.
+  local codex_md="$HOME/.codex/AGENTS.md" codex_agents="$DOTFILES_HOME/codex/AGENTS.md"
   mkdir -p "$HOME/.codex"
-  if ! grep -qxF "$codex_import" "$codex_md" 2>/dev/null; then
-    # `>>` on an unterminated last line would glue the import onto it, where it
-    # stops being an import.
-    if [ -s "$codex_md" ] && [ -n "$(tail -c 1 "$codex_md")" ]; then
-      printf '\n' >>"$codex_md"
-    fi
-    printf '%s\n' "$codex_import" >>"$codex_md"
+  if [ ! -s "$codex_md" ]; then
+    cp "$codex_agents" "$codex_md"
   fi
 
   # Setup `~/.omp/agent/AGENTS.md` with an import of this checkout's `omp/agent/AGENTS.md`.
