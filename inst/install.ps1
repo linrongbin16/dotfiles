@@ -384,7 +384,7 @@ function Deps()
   }
 
   # cli tools
-  foreach ($app in @("gh", "gzip", "unzip", "curl", "wget", "which", "gawk", "sed", "difftastic"))
+  foreach ($app in @("gh", "gzip", "unzip", "curl", "wget", "which", "gawk", "sed", "findutils", "grep", "difftastic"))
   {
     InstallScoop $app
   }
