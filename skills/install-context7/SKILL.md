@@ -2,8 +2,8 @@
 name: install-context7
 description: >-
   Install, configure, update, or remove a user-wide Context7 (ctx7) setup for
-  Claude Code, Codex, and omp. Uses the `find-docs` skill and the ctx7 CLI
-  for current library docs, without an MCP server.
+  Claude Code, Codex, omp, and OpenCode. Uses the `find-docs` skill and the ctx7
+  CLI for current library docs, without an MCP server.
 metadata:
   version: "0.1"
 ---
@@ -24,7 +24,7 @@ config, and do not create `.mcp.json` / `mcp_servers` entries.
 
 - Node.js >= 22.13 (`node -v`).
 - Network access to npm, GitHub, and `context7.com`.
-- Target agent installed: `claude`, `codex`, or `omp`.
+- Target agent installed: `claude`, `codex`, `omp`, or `opencode`.
 
 ## Verify the CLI
 
@@ -39,12 +39,12 @@ Optional global install removes the `npx` prefix:
 npm install -g ctx7@latest
 ```
 
-## Install for Claude Code and Codex
+## Install for Claude Code, Codex, and OpenCode
 
-One command configures both (drop either agent flag to configure only one):
+One command configures all three (drop agent flags to configure fewer):
 
 ```bash
-npx ctx7@latest setup --cli --claude --codex --yes
+npx ctx7@latest setup --cli --claude --codex --opencode --yes
 ```
 
 - `--cli` is mandatory. Never run bare `npx ctx7 setup`: it prompts for MCP vs
@@ -60,9 +60,13 @@ User-wide setup writes:
 | ----------- | ------------------------------------- | -------------------------------------------------------- |
 | Claude Code | `~/.claude/skills/find-docs/SKILL.md` | `~/.claude/rules/context7.md`                             |
 | Codex       | `~/.agents/skills/find-docs/SKILL.md` | `~/.codex/AGENTS.md` (append inside `<!-- context7 -->`) |
+| OpenCode    | `~/.agents/skills/find-docs/SKILL.md` | `~/.config/opencode/AGENTS.md`                            |
 | omp         | `~/.omp/agent/skills/find-docs/SKILL.md` (copied from Codex) | `~/.omp/agent/AGENTS.md` |
 
-`CLAUDE_CONFIG_DIR` relocates `~/.claude` when set.
+`CLAUDE_CONFIG_DIR` relocates `~/.claude` when set; `OPENCODE_CONFIG_DIR` does the
+same for `~/.config/opencode`. OpenCode discovers the global `~/.agents/skills`
+compatibility source, so the shared Codex copy also serves it; ctx7 writes the
+OpenCode rule directly, with no native skill copy to refresh.
 
 Codex's skill copy carries one extra paragraph about its sandbox: if a `ctx7`
 command fails with `ENOTFOUND` or `fetch failed`, rerun it outside the Codex
@@ -146,13 +150,15 @@ Check the files:
 ```bash
 ls ~/.claude/skills/find-docs/SKILL.md ~/.claude/rules/context7.md \
    ~/.agents/skills/find-docs/SKILL.md ~/.codex/AGENTS.md \
+   ~/.config/opencode/AGENTS.md \
    ~/.omp/agent/skills/find-docs/SKILL.md ~/.omp/agent/AGENTS.md
 ```
 
 Check that no MCP configuration was added:
 
 ```bash
-rg -n 'context7' ~/.claude.json ~/.mcp.json ~/.codex/config.toml 2>/dev/null
+rg -n 'context7' ~/.claude.json ~/.mcp.json ~/.codex/config.toml \
+   ~/.config/opencode/opencode.json 2>/dev/null
 ```
 
 No output means no MCP entry.
@@ -163,19 +169,21 @@ trigger without saying "use context7".
 ## Update
 
 Rerun the setup command with the same flags. It overwrites
-`find-docs/SKILL.md` and the Claude rule file, so local edits to those files are
-lost. Documentation commands use `npx ctx7@latest`, so they follow the latest
-CLI without rerunning setup. After a Codex update, rerun the copy command from
-"Configure omp": setup rewrites the shared `~/.agents/skills/find-docs` but not
-omp's native copy.
+`find-docs/SKILL.md`, the Claude rule file, and the OpenCode rule file, so local
+edits to those files are lost. Documentation commands use `npx ctx7@latest`, so
+they follow the latest CLI without rerunning setup. After a Codex update, rerun
+the copy command from "Configure omp": setup rewrites the shared
+`~/.agents/skills/find-docs` but not omp's native copy.
 
 ## Remove
 
-For Claude Code and Codex, run the command for each agent you want to remove:
+For Claude Code, Codex, and OpenCode, run the command for each agent you want
+to remove:
 
 ```bash
 npx ctx7@latest remove --cli --claude --yes
 npx ctx7@latest remove --cli --codex --yes
+npx ctx7@latest remove --cli --opencode --yes
 ```
 
 For omp, delete the block delimited by `<!-- context7 -->` markers in

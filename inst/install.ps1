@@ -384,7 +384,7 @@ function Deps()
   }
 
   # cli tools
-  foreach ($app in @("gh", "gzip", "unzip", "curl", "wget", "which", "gawk", "sed", "difftastic"))
+  foreach ($app in @("gh", "gzip", "unzip", "curl", "wget", "which", "gawk", "sed", "findutils", "grep", "difftastic"))
   {
     InstallScoop $app
   }
@@ -629,46 +629,15 @@ function AddProfileSource([string]$path, [string]$line, [string]$newLine = "`r`n
   [System.IO.File]::AppendAllText($path, $block, $encoding)
 }
 
-# Append `$line` to the instruction file unless already present as a whole line;
-# close an unterminated last line first so the import is not glued onto it.
-function AddImportLine([string]$path, [string]$line)
-{
-  New-Item -ItemType Directory -Path (Split-Path $path) -Force | Out-Null
-
-  $encoding = GetProfileEncoding -path $path
-
-  $content = ''
-  if (Test-Path -Path $path)
-  {
-    $content = [System.IO.File]::ReadAllText($path, $encoding)
-  }
-
-  foreach ($existing in $content -split "\r?\n")
-  {
-    if ($existing.Trim() -eq $line)
-    {
-      Info "'$line' is already in '$path', skip..."
-      return
-    }
-  }
-
-  $prefix = ''
-  if ($content.Length -gt 0 -and -not $content.EndsWith("`n"))
-  {
-    $prefix += "`n"
-  }
-
-  [System.IO.File]::AppendAllText($path, "$prefix$line`n", $encoding)
-}
-
 # Per-skill routing: a skill directory omitted here is skipped, not guessed at.
 $script:SkillAgents = @{
-  'install-context7'           = @('codex', 'claude', 'omp')
-  'install-mcp-memory-service' = @('codex', 'claude', 'omp')
-  'install-skills-list'        = @('codex', 'claude', 'omp')
+  'install-agents-md'          = @('codex', 'claude', 'omp', 'opencode')
+  'install-context7'           = @('codex', 'claude', 'omp', 'opencode')
+  'install-mcp-memory-service' = @('codex', 'claude', 'omp', 'opencode')
+  'install-skills-list'        = @('codex', 'claude', 'omp', 'opencode')
 }
 
-# Install claude/codex/omp and pnpm, and wire each agent's instruction file.
+# Install claude/codex/omp/opencode and pnpm.
 function Harness()
 {
   # claude and pnpm land in `~/.local/bin`; add it first so the probes see them.
@@ -749,90 +718,22 @@ function Harness()
     }
   }
 
+  # opencode ships a native binary through the npm package's postinstall; the
+  # shim lands in `$localBin` like pnpm's.
+  if (TestCommand 'opencode')
+  {
+    SkipInfo 'opencode'
+  } else
+  {
+    $command = "npm install -g --prefix '$localBin' @opencode/cli@latest"
+    InvokeChecked -command $command -action "install 'opencode' with command: '$command'"
+    if (-not (TestCommand 'opencode'))
+    {
+      throw "ran the opencode installer but 'opencode' is not usable (expected '$localBin')"
+    }
+  }
+
   AddUserPathEntry -dir $localBin
-
-  # The agent (a Node program) resolves `/` in `@` imports on Windows too.
-  $repoRoot = Split-Path -Parent $PSScriptRoot
-  $repoSlash = $repoRoot -replace '\\', '/'
-  $claudeMd = Join-Path $env:USERPROFILE '.claude\CLAUDE.md'
-  AddImportLine -path $claudeMd -line "@$repoSlash/AGENTS.md"
-
-  # omp resolves the `@` import from its agent directory too.
-  $ompMd = Join-Path (OmpHome) 'AGENTS.md'
-  AddImportLine -path $ompMd -line "@$repoSlash/AGENTS.md"
-
-  # codex has no import syntax: embed the shared block in `~/.codex/AGENTS.md`.
-  # The block is delimited by `<!-- .dotfiles/AGENTS.md -->`; a later install
-  # replaces only that block and leaves the user's own text around it alone.
-  $codexMd = Join-Path $env:USERPROFILE '.codex\AGENTS.md'
-  $agentsMd = Join-Path $repoRoot 'AGENTS.md'
-  $marker = '<!-- .dotfiles/AGENTS.md -->'
-  New-Item -ItemType Directory -Path (Split-Path $codexMd) -Force | Out-Null
-
-  if (-not (Test-Path -LiteralPath $codexMd) -or (Get-Item -LiteralPath $codexMd).Length -eq 0)
-  {
-    Copy-Item -Path $agentsMd -Destination $codexMd -Force
-  }
-  else
-  {
-    $encoding = GetProfileEncoding -path $codexMd
-    $content = [System.IO.File]::ReadAllText($codexMd, $encoding)
-
-    # Keep the file's own line ending: rewriting a CRLF file as LF creates diff
-    # churn and makes a second install differ from the first.
-    $newLine = "`n"
-    if ($content.Contains("`r`n"))
-    {
-      $newLine = "`r`n"
-    }
-
-    # A marker is a whole line, never a substring of one of the user's lines.
-    $markerPattern = '(?m)^' + [regex]::Escape($marker) + '(?=\r?\n|\z)'
-    $markerMatches = [regex]::Matches($content, $markerPattern)
-
-    $blockEncoding = GetProfileEncoding -path $agentsMd
-    $block = [System.IO.File]::ReadAllText($agentsMd, $blockEncoding)
-    # The block comes from this checkout; write it in the file's line-ending style.
-    $block = [regex]::Replace($block, "\r?\n", $newLine)
-
-    if ($markerMatches.Count -eq 0)
-    {
-      # Existing user content with no managed block: keep it and append the block.
-      $prefix = ''
-      if ($content.Length -gt 0 -and -not $content.EndsWith("`n"))
-      {
-        $prefix = $newLine
-      }
-      [System.IO.File]::AppendAllText($codexMd, "$prefix$block", $encoding)
-    }
-    elseif ($markerMatches.Count -eq 2)
-    {
-      # Splice only the marked region, so user content before and after keeps
-      # its bytes (line endings included) and repeated runs are stable.
-      $start = $markerMatches[0].Index
-      $end = $markerMatches[1].Index + $markerMatches[1].Length
-      if ($content.Length - $end -ge 2 -and $content.Substring($end, 2) -ceq "`r`n")
-      {
-        $end += 2
-      }
-      elseif ($content.Length - $end -ge 1 -and $content.Substring($end, 1) -ceq "`n")
-      {
-        $end += 1
-      }
-
-      $updated = $content.Substring(0, $start) + $block
-      if ($end -lt $content.Length -and -not $block.EndsWith("`n"))
-      {
-        $updated += $newLine
-      }
-      $updated += $content.Substring($end)
-      [System.IO.File]::WriteAllText($codexMd, $updated, $encoding)
-    }
-    else
-    {
-      Warn "'$codexMd' has $($markerMatches.Count) '$marker' markers, skip..."
-    }
-  }
 }
 
 # Link each skill into every agent that should get it. Junctions avoid needing
@@ -876,7 +777,7 @@ function Skills()
 # Install the agent CLIs, then link the skills in `skills/`.
 function AiDeps()
 {
-  # install claude/codex/omp
+  # install claude/codex/omp/opencode
   Harness
 
   # install ./skills
@@ -934,7 +835,23 @@ function OmpHome()
   return Join-Path (Join-Path $env:USERPROFILE $configDir) 'agent'
 }
 
-# Directory each agent reads its skills from; only omp has an override.
+# opencode's global config directory: `~/.config/opencode` on every platform,
+# unless `OPENCODE_CONFIG_DIR` replaces it or `XDG_CONFIG_HOME` moves `.config`.
+function OpenCodeHome()
+{
+  if ($env:OPENCODE_CONFIG_DIR)
+  {
+    return $env:OPENCODE_CONFIG_DIR
+  }
+  $configRoot = if ($env:XDG_CONFIG_HOME)
+  { $env:XDG_CONFIG_HOME
+  } else
+  { Join-Path $env:USERPROFILE '.config'
+  }
+  return Join-Path $configRoot 'opencode'
+}
+
+# Directory each agent reads its skills from; omp and opencode have overrides.
 #
 # `$env:USERPROFILE` rather than `$HOME`: pwsh derives `$HOME` from an inherited
 # `HOME` (git-bash, some CI images), which would point at the wrong profile.
@@ -946,6 +863,9 @@ function SkillsDir()
   {
     'omp'
     { return Join-Path (OmpHome) 'skills' 
+    }
+    'opencode'
+    { return Join-Path (OpenCodeHome) 'skills'
     }
     'codex'
     { return Join-Path $env:USERPROFILE '.codex\skills' 

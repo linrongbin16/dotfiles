@@ -127,7 +127,7 @@ _skills() {
     [ -n "$skill" ] || continue
 
     name="$(basename "$skill")"
-    for agent in codex claude omp; do
+    for agent in codex claude omp opencode; do
       target_dir="$(_skills_dir "$agent")"
       target="$target_dir/$name"
       mkdir -p "$target_dir"
@@ -146,85 +146,18 @@ $(find "$source_dir" -mindepth 1 -maxdepth 1 -type d)
 EOF
 }
 
-# Keep exactly one `@` import in an agent instruction file.
-_ensure_import() {
-  local file="$1" import="$2"
-  mkdir -p "$(dirname "$file")"
-  if grep -qxF "$import" "$file" 2>/dev/null; then
-    return 0
-  fi
-  # Close an unterminated last line, or the import is glued onto it.
-  if [ -s "$file" ] && [ -n "$(tail -c 1 "$file")" ]; then
-    printf '\n' >>"$file"
-  fi
-  printf '%s\n' "$import" >>"$file"
-}
-
-# codex has no import syntax: embed the shared block in `~/.codex/AGENTS.md`.
-# The block is delimited by `<!-- .dotfiles/AGENTS.md -->`; a later install
-# replaces only that block and leaves the user's own text around it alone.
-_codex_agents() {
-  local codex_md="$HOME/.codex/AGENTS.md" codex_agents="$DOTFILES_HOME/AGENTS.md"
-  local codex_marker='<!-- .dotfiles/AGENTS.md -->' codex_count codex_tmp
-  mkdir -p "$HOME/.codex"
-  if [ ! -s "$codex_md" ]; then
-    cp "$codex_agents" "$codex_md"
-  else
-    codex_count="$(grep -cxF "$codex_marker" "$codex_md" || true)"
-    if [ "$codex_count" -eq 0 ]; then
-      # Existing user content with no managed block: keep it and append the block.
-      if [ -n "$(tail -c 1 "$codex_md")" ]; then
-        printf '\n' >>"$codex_md"
-      fi
-      cat "$codex_agents" >>"$codex_md"
-    elif [ "$codex_count" -eq 2 ]; then
-      # Replace the first marker through the second marker with this checkout's
-      # current copy, preserving everything before and after it.
-      codex_tmp="$(mktemp)"
-      awk -v block="$codex_agents" -v marker="$codex_marker" '
-        $0 == marker {
-          if (!seen) {
-            while ((getline line < block) > 0) print line
-            close(block)
-            seen = 1
-          } else if (!done) {
-            done = 1
-          }
-          next
-        }
-        !seen || done { print }
-      ' "$codex_md" >"$codex_tmp"
-      cat "$codex_tmp" >"$codex_md"
-      rm -f "$codex_tmp"
-    else
-      info "'$codex_md' has $codex_count '$codex_marker' markers, skip..."
-    fi
-  fi
-}
-
-# Install claude/codex/omp CLIs
+# Install claude/codex/omp/opencode CLIs
 _harness() {
   export PATH="$HOME/.local/bin:$PATH"
   install "npm install -g --prefix \"$HOME/.local\" pnpm" "pnpm"
   install "curl -fsSL https://claude.ai/install.sh | bash" "claude"
   install "curl -fsSL https://chatgpt.com/codex/install.sh | sh" "codex"
   install "curl -fsSL https://omp.sh/install | sh" "omp"
-
-  # Import this checkout's shared `AGENTS.md` from `~/.claude/CLAUDE.md`.
-  _ensure_import "$HOME/.claude/CLAUDE.md" "@$DOTFILES_HOME/AGENTS.md"
-
-  # codex has no import syntax: embed the shared block.
-  _codex_agents
-
-  # Import this checkout's shared `AGENTS.md`. Use `agent_home`, not a literal
-  # `$HOME/.omp/agent`: omp relocates it via `PI_CODING_AGENT_DIR` / `PI_CONFIG_DIR`.
-  local omp_home
-  omp_home="$(agent_home omp)"
-  _ensure_import "$omp_home/AGENTS.md" "@$DOTFILES_HOME/AGENTS.md"
+  install "npm install -g --prefix \"$HOME/.local\" @opencode/cli@latest" "opencode"
 }
 
 ai_deps() {
-  # install claude/codex/omp
+  # install claude/codex/omp/opencode
   _harness
 
   # install ./skills
@@ -261,14 +194,16 @@ ghostty_configs() {
   touch "$HOME/.config/ghostty/ghostty-custom"
 }
 
-# Home of each agent (`~/.codex`, `~/.claude`, `~/.omp/agent`): its skills and
-# instruction file. omp honours `PI_CODING_AGENT_DIR` (replaces the directory)
-# and `PI_CONFIG_DIR` (renames the `.omp` root).
+# Home of each agent (`~/.codex`, `~/.claude`, `~/.omp/agent`,
+# `~/.config/opencode`): its skills and instruction file. omp honours
+# `PI_CODING_AGENT_DIR` (replaces the directory) and `PI_CONFIG_DIR` (renames the
+# `.omp` root); opencode honours `OPENCODE_CONFIG_DIR` and `XDG_CONFIG_HOME`.
 agent_home() {
   case "$1" in
   codex) printf '%s' "$HOME/.codex" ;;
   claude) printf '%s' "$HOME/.claude" ;;
   omp) printf '%s' "${PI_CODING_AGENT_DIR:-$HOME/${PI_CONFIG_DIR:-.omp}/agent}" ;;
+  opencode) printf '%s' "${OPENCODE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode}" ;;
   *)
     info "unknown agent '$1'"
     return 1
