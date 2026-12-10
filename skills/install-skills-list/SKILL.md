@@ -7,7 +7,7 @@ metadata:
 
 # 安装或更新 skills 清单
 
-装进每个 agent 的 skills 目录：`~/.claude/skills`、`~/.codex/skills`、`~/.omp/agent/skills`。
+装进每个 agent 的 skills 目录：`~/.claude/skills`、`~/.codex/skills`、`~/.omp/agent/skills`、`~/.config/opencode/skills`。
 只安装或更新，已有的 skills 保持不动。默认只装条目指向的那一个 skill；标「插件」的装该目录下全部子 skills。
 
 ## Documentation

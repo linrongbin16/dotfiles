@@ -1,11 +1,11 @@
 ---
 name: install-mcp-memory-service
-description: 用 uv 安装 MCP Memory Service，为 Claude/Codex/OMP 配置本地 SQLite 和原生 MCP stdio，并验证服务启动。
+description: 用 uv 安装 MCP Memory Service，为 Claude/Codex/OpenCode/OMP 配置本地 SQLite 和原生 MCP stdio，并验证服务启动。
 ---
 
-# 安装 MCP Memory Service 并接入 Claude/Codex/OMP
+# 安装 MCP Memory Service 并接入 Claude/Codex/OpenCode/OMP
 
-三个客户端共用同一个 SQLite 库。`memory server` 是 stdio 入口；`mcp-memory-server`、`memory-server` 启动 Streamable HTTP，别写进 stdio 配置。
+四个客户端共用同一个 SQLite 库。`memory server` 是 stdio 入口；`mcp-memory-server`、`memory-server` 启动 Streamable HTTP，别写进 stdio 配置。
 
 ## 安装
 
@@ -18,7 +18,7 @@ uv tool dir --bin
 
 ## 环境变量（唯一来源）
 
-三个客户端的 MCP 配置写同一组 env，各字段作用如下：
+四个客户端的 MCP 配置写同一组 env，各字段作用如下：
 
 | 变量 | 值 | 作用 |
 | --- | --- | --- |
@@ -71,9 +71,25 @@ codex mcp add mcp-memory-service \
 
 **验证**：`codex mcp get mcp-memory-service` 显示 `enabled: true`、`transport: stdio`；重启 Codex 后用 `/mcp` 确认工具，调用 `memory_health` 检查数据库连接。
 
+## OpenCode
+
+```sh
+opencode mcp add memory --global \
+  --env MCP_MEMORY_STORAGE_BACKEND=sqlite_vec \
+  --env MCP_MEMORY_SQLITE_PRAGMAS=journal_mode=WAL,busy_timeout=15000,cache_size=20000 \
+  --env MCP_EMBEDDING_MODEL=paraphrase-multilingual-MiniLM-L12-v2 \
+  --env MCP_MEMORY_ONNX_PROVIDERS=CPUExecutionProvider \
+  --env MCP_SEMANTIC_DEDUP_MODE=supersede \
+  -- "$HOME/.local/bin/memory" server
+```
+
+写入 `~/.config/opencode/opencode.json`（`OPENCODE_CONFIG_DIR` 可改目录；XDG 风格，Windows 同样是 `~/.config/opencode`）的 `mcp.servers.memory`：`type` 为 `local`，`command` 为数组，env 放在 `environment`。`--global` 不能省，否则只写当前项目的配置；同名项整项替换，重复执行不会报错。OpenCode 2 用 `mcp.servers` 布局，旧版的 `mcp.memory` 已废弃。[OpenCode MCP 配置文档](https://opencode.ai/docs/mcp-servers)
+
+**验证**：`opencode mcp list` 显示 `memory` 已连接；重启 OpenCode 后在 TUI 用 `/mcps` 确认，调用 `memory_health` 检查 `backend` 为 `sqlite-vec`、`embedding_model` 为 `paraphrase-multilingual-MiniLM-L12-v2`。
+
 ## OMP
 
-OMP 只翻译项目级的 `.claude/.mcp.json`、`.codex/config.toml`、`opencode.json`，不读 Claude/Codex 的用户级配置，所以前两节的注册不会出现在 OMP。必须单独写用户级 `~/.omp/agent/mcp.json`（命名 profile 为 `~/.omp/profiles/<name>/agent/mcp.json`，`PI_CODING_AGENT_DIR` 可改默认目录），不存在则新建：
+OMP 只翻译项目级的 `.claude/.mcp.json`、`.codex/config.toml`、`opencode.json`，不读 Claude/Codex/OpenCode 的用户级配置，所以上面三节的注册不会出现在 OMP。必须单独写用户级 `~/.omp/agent/mcp.json`（命名 profile 为 `~/.omp/profiles/<name>/agent/mcp.json`，`PI_CODING_AGENT_DIR` 可改默认目录），不存在则新建：
 
 ```json
 {
