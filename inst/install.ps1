@@ -736,6 +736,7 @@ function AddManagedBlock([string]$path, [string]$source)
 
 # Per-skill routing: a skill directory omitted here is skipped, not guessed at.
 $script:SkillAgents = @{
+  'install-agents-md'          = @('codex', 'claude', 'omp', 'opencode')
   'install-context7'           = @('codex', 'claude', 'omp', 'opencode')
   'install-mcp-memory-service' = @('codex', 'claude', 'omp', 'opencode')
   'install-skills-list'        = @('codex', 'claude', 'omp', 'opencode')

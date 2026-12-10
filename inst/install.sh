@@ -146,62 +146,6 @@ $(find "$source_dir" -mindepth 1 -maxdepth 1 -type d)
 EOF
 }
 
-# Keep exactly one `@` import in an agent instruction file.
-_ensure_import() {
-  local file="$1" import="$2"
-  mkdir -p "$(dirname "$file")"
-  if grep -qxF "$import" "$file" 2>/dev/null; then
-    return 0
-  fi
-  # Close an unterminated last line, or the import is glued onto it.
-  if [ -s "$file" ] && [ -n "$(tail -c 1 "$file")" ]; then
-    printf '\n' >>"$file"
-  fi
-  printf '%s\n' "$import" >>"$file"
-}
-
-# codex and opencode have no import syntax: embed the shared block in their
-# instruction file. The block is delimited by `<!-- .dotfiles/AGENTS.md -->`; a
-# later install replaces only that block and leaves the user's own text alone.
-_embed_agents() {
-  local md="$1" agents="$DOTFILES_HOME/AGENTS.md"
-  local marker='<!-- .dotfiles/AGENTS.md -->' count tmp
-  mkdir -p "$(dirname "$md")"
-  if [ ! -s "$md" ]; then
-    cp "$agents" "$md"
-  else
-    count="$(grep -cxF "$marker" "$md" || true)"
-    if [ "$count" -eq 0 ]; then
-      # Existing user content with no managed block: keep it and append the block.
-      if [ -n "$(tail -c 1 "$md")" ]; then
-        printf '\n' >>"$md"
-      fi
-      cat "$agents" >>"$md"
-    elif [ "$count" -eq 2 ]; then
-      # Replace the first marker through the second marker with this checkout's
-      # current copy, preserving everything before and after it.
-      tmp="$(mktemp)"
-      awk -v block="$agents" -v marker="$marker" '
-        $0 == marker {
-          if (!seen) {
-            while ((getline line < block) > 0) print line
-            close(block)
-            seen = 1
-          } else if (!done) {
-            done = 1
-          }
-          next
-        }
-        !seen || done { print }
-      ' "$md" >"$tmp"
-      cat "$tmp" >"$md"
-      rm -f "$tmp"
-    else
-      info "'$md' has $count '$marker' markers, skip..."
-    fi
-  fi
-}
-
 # Install claude/codex/omp/opencode CLIs
 _harness() {
   export PATH="$HOME/.local/bin:$PATH"
@@ -211,21 +155,8 @@ _harness() {
   install "curl -fsSL https://omp.sh/install | sh" "omp"
   install "npm install -g --prefix \"$HOME/.local\" @opencode/cli@latest" "opencode"
 
-  # Import this checkout's shared `AGENTS.md` from `~/.claude/CLAUDE.md`.
-  _ensure_import "$HOME/.claude/CLAUDE.md" "@$DOTFILES_HOME/AGENTS.md"
-
-  # codex and opencode have no import syntax: embed the shared block.
-  _embed_agents "$HOME/.codex/AGENTS.md"
-
-  # Import this checkout's shared `AGENTS.md`. Use `agent_home`, not a literal
-  # `$HOME/.omp/agent`: omp relocates it via `PI_CODING_AGENT_DIR` / `PI_CONFIG_DIR`.
-  local omp_home
-  omp_home="$(agent_home omp)"
-  _ensure_import "$omp_home/AGENTS.md" "@$DOTFILES_HOME/AGENTS.md"
-
-  # opencode reads `~/.config/opencode/AGENTS.md` globally and does not expand
-  # `@` imports, so embed the same block there.
-  _embed_agents "$(agent_home opencode)/AGENTS.md"
+  # The shared `AGENTS.md` is not wired here: the `install-agents-md` skill
+  # does it for each agent.
 }
 
 ai_deps() {
