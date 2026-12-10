@@ -629,111 +629,6 @@ function AddProfileSource([string]$path, [string]$line, [string]$newLine = "`r`n
   [System.IO.File]::AppendAllText($path, $block, $encoding)
 }
 
-# Append `$line` to the instruction file unless already present as a whole line;
-# close an unterminated last line first so the import is not glued onto it.
-function AddImportLine([string]$path, [string]$line)
-{
-  New-Item -ItemType Directory -Path (Split-Path $path) -Force | Out-Null
-
-  $encoding = GetProfileEncoding -path $path
-
-  $content = ''
-  if (Test-Path -Path $path)
-  {
-    $content = [System.IO.File]::ReadAllText($path, $encoding)
-  }
-
-  foreach ($existing in $content -split "\r?\n")
-  {
-    if ($existing.Trim() -eq $line)
-    {
-      Info "'$line' is already in '$path', skip..."
-      return
-    }
-  }
-
-  $prefix = ''
-  if ($content.Length -gt 0 -and -not $content.EndsWith("`n"))
-  {
-    $prefix += "`n"
-  }
-
-  [System.IO.File]::AppendAllText($path, "$prefix$line`n", $encoding)
-}
-
-# codex and opencode have no import syntax: embed the shared block in their
-# instruction file. The block is delimited by `<!-- .dotfiles/AGENTS.md -->`; a
-# later install replaces only that block and leaves the user's own text alone.
-function AddManagedBlock([string]$path, [string]$source)
-{
-  $marker = '<!-- .dotfiles/AGENTS.md -->'
-  New-Item -ItemType Directory -Path (Split-Path $path) -Force | Out-Null
-
-  if (-not (Test-Path -LiteralPath $path) -or (Get-Item -LiteralPath $path).Length -eq 0)
-  {
-    Copy-Item -Path $source -Destination $path -Force
-    return
-  }
-
-  $encoding = GetProfileEncoding -path $path
-  $content = [System.IO.File]::ReadAllText($path, $encoding)
-
-  # Keep the file's own line ending: rewriting a CRLF file as LF creates diff
-  # churn and makes a second install differ from the first.
-  $newLine = "`n"
-  if ($content.Contains("`r`n"))
-  {
-    $newLine = "`r`n"
-  }
-
-  # A marker is a whole line, never a substring of one of the user's lines.
-  $markerPattern = '(?m)^' + [regex]::Escape($marker) + '(?=\r?\n|\z)'
-  $markerMatches = [regex]::Matches($content, $markerPattern)
-
-  $blockEncoding = GetProfileEncoding -path $source
-  $block = [System.IO.File]::ReadAllText($source, $blockEncoding)
-  # The block comes from this checkout; write it in the file's line-ending style.
-  $block = [regex]::Replace($block, "\r?\n", $newLine)
-
-  if ($markerMatches.Count -eq 0)
-  {
-    # Existing user content with no managed block: keep it and append the block.
-    $prefix = ''
-    if ($content.Length -gt 0 -and -not $content.EndsWith("`n"))
-    {
-      $prefix = $newLine
-    }
-    [System.IO.File]::AppendAllText($path, "$prefix$block", $encoding)
-  }
-  elseif ($markerMatches.Count -eq 2)
-  {
-    # Splice only the marked region, so user content before and after keeps
-    # its bytes (line endings included) and repeated runs are stable.
-    $start = $markerMatches[0].Index
-    $end = $markerMatches[1].Index + $markerMatches[1].Length
-    if ($content.Length - $end -ge 2 -and $content.Substring($end, 2) -ceq "`r`n")
-    {
-      $end += 2
-    }
-    elseif ($content.Length - $end -ge 1 -and $content.Substring($end, 1) -ceq "`n")
-    {
-      $end += 1
-    }
-
-    $updated = $content.Substring(0, $start) + $block
-    if ($end -lt $content.Length -and -not $block.EndsWith("`n"))
-    {
-      $updated += $newLine
-    }
-    $updated += $content.Substring($end)
-    [System.IO.File]::WriteAllText($path, $updated, $encoding)
-  }
-  else
-  {
-    Warn "'$path' has $($markerMatches.Count) '$marker' markers, skip..."
-  }
-}
-
 # Per-skill routing: a skill directory omitted here is skipped, not guessed at.
 $script:SkillAgents = @{
   'install-agents-md'          = @('codex', 'claude', 'omp', 'opencode')
@@ -742,8 +637,7 @@ $script:SkillAgents = @{
   'install-skills-list'        = @('codex', 'claude', 'omp', 'opencode')
 }
 
-# Install claude/codex/omp/opencode and pnpm, and wire each agent's instruction
-# file.
+# Install claude/codex/omp/opencode and pnpm.
 function Harness()
 {
   # claude and pnpm land in `~/.local/bin`; add it first so the probes see them.
@@ -840,21 +734,6 @@ function Harness()
   }
 
   AddUserPathEntry -dir $localBin
-
-  # The agent (a Node program) resolves `/` in `@` imports on Windows too.
-  $repoRoot = Split-Path -Parent $PSScriptRoot
-  $repoSlash = $repoRoot -replace '\\', '/'
-  $claudeMd = Join-Path $env:USERPROFILE '.claude\CLAUDE.md'
-  AddImportLine -path $claudeMd -line "@$repoSlash/AGENTS.md"
-
-  # omp resolves the `@` import from its agent directory too.
-  $ompMd = Join-Path (OmpHome) 'AGENTS.md'
-  AddImportLine -path $ompMd -line "@$repoSlash/AGENTS.md"
-
-  # codex and opencode have no import syntax: embed the shared block.
-  $agentsMd = Join-Path $repoRoot 'AGENTS.md'
-  AddManagedBlock -path (Join-Path $env:USERPROFILE '.codex\AGENTS.md') -source $agentsMd
-  AddManagedBlock -path (Join-Path (OpenCodeHome) 'AGENTS.md') -source $agentsMd
 }
 
 # Link each skill into every agent that should get it. Junctions avoid needing
