@@ -12,7 +12,6 @@ metadata:
 
 ## Documentation
 
-- [find-docs](https://github.com/upstash/context7/blob/master/skills/find-docs/)
 - [technical-docs-writing](https://gist.github.com/h4x3rotab/5a08422abad6093359da2c696a97a265#file-skill-md) — 建 `technical-docs-writing/` 目录，放入该 gist 的 SKILL.md
 - [writing-for-agents](https://github.com/mattpocock/skills/tree/main/skills/productivity/writing-for-agents)
 - [asd-ste100-skill](https://github.com/danyuchn/asd-ste100-skill) — 整仓即一个 skill
