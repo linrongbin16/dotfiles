@@ -154,9 +154,6 @@ _harness() {
   install "curl -fsSL https://chatgpt.com/codex/install.sh | sh" "codex"
   install "curl -fsSL https://omp.sh/install | sh" "omp"
   install "npm install -g --prefix \"$HOME/.local\" @opencode/cli@latest" "opencode"
-
-  # The shared `AGENTS.md` is not wired here: the `install-agents-md` skill
-  # does it for each agent.
 }
 
 ai_deps() {
