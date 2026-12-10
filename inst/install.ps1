@@ -831,7 +831,7 @@ function Harness()
   }
 }
 
-# Link each skill into every agent that should get it. Junctions avoid needing
+# Link each skill into every agent's skill directory. Junctions avoid needing
 # admin rights; whatever is already at the target is removed first.
 function Skills()
 {
@@ -845,16 +845,7 @@ function Skills()
 
   foreach ($skill in (Get-ChildItem -LiteralPath $sourceDir -Directory | Sort-Object -Property Name))
   {
-    # `@()`: `SkillsAgents` returns a bare string for one agent and `$null` for none.
-    $agents = @(SkillsAgents -name $skill.Name)
-    if ($agents.Count -eq 0)
-    {
-      # The routing table is exhaustive, so report instead of skipping quietly.
-      Warn "'$($skill.Name)' is not assigned to any agent, skipped"
-      continue
-    }
-
-    foreach ($agent in $agents)
+    foreach ($agent in (SkillsAgents))
     {
       # Fail rather than linking into a directory no agent reads.
       if ($script:SkillAgentNames -notcontains $agent)
@@ -963,24 +954,10 @@ function SkillsDir()
   }
 }
 
-# The whole routing table; an unassigned skill is skipped, not guessed at.
-# Both skills below are identical for every agent.
+# Every skill is linked into every agent's skill directory.
 function SkillsAgents()
 {
-  param([string] $name)
-
-  switch ($name)
-  {
-    'install-skills-list'
-    { return @('codex', 'claude', 'omp')
-    }
-    'install-mcp-memory-service'
-    { return @('codex', 'claude', 'omp')
-    }
-    default
-    { return @() 
-    }
-  }
+  return @('codex', 'claude', 'omp')
 }
 
 function ProfileConfigs()

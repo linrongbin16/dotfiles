@@ -111,14 +111,9 @@ _skills_dir() {
   printf '%s/skills' "$home"
 }
 
-# The whole routing table; an unassigned skill is skipped, not guessed at.
-# Both skills below are identical for every agent.
+# Every skill is linked into every agent's skill directory.
 _skills_agents() {
-  case "$1" in
-  install-skills-list) printf '%s\n' codex claude omp ;;
-  install-mcp-memory-service) printf '%s\n' codex claude omp ;;
-  *) return 1 ;;
-  esac
+  printf '%s\n' codex claude omp
 }
 
 # Link each skill into every agent's skill directory: agents read this checkout
@@ -137,10 +132,7 @@ _skills() {
     [ -n "$skill" ] || continue
 
     name="$(basename "$skill")"
-    if ! agents="$(_skills_agents "$name")"; then
-      info "'$name' is not assigned to any agent, skip..."
-      continue
-    fi
+    agents="$(_skills_agents)"
 
     # Read on another fd: unquoted expansion would be one word under zsh, and
     # this loop's stdin is the directory list.
