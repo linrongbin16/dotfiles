@@ -661,8 +661,12 @@ function AddImportLine([string]$path, [string]$line)
   [System.IO.File]::AppendAllText($path, "$prefix$line`n", $encoding)
 }
 
-# Every agent this installer manages; `SkillsAgents` routes a subset per skill.
-$script:SkillAgentNames = @('codex', 'claude', 'omp')
+# Per-skill routing: a skill directory omitted here is skipped, not guessed at.
+$script:SkillAgents = @{
+  'install-context7'           = @('codex', 'claude', 'omp')
+  'install-mcp-memory-service' = @('codex', 'claude', 'omp')
+  'install-skills-list'        = @('codex', 'claude', 'omp')
+}
 
 # Install claude/codex/omp and pnpm, and wire each agent's instruction file.
 function Harness()
@@ -831,7 +835,7 @@ function Harness()
   }
 }
 
-# Link each skill into every agent's skill directory. Junctions avoid needing
+# Link each skill into every agent that should get it. Junctions avoid needing
 # admin rights; whatever is already at the target is removed first.
 function Skills()
 {
@@ -845,14 +849,15 @@ function Skills()
 
   foreach ($skill in (Get-ChildItem -LiteralPath $sourceDir -Directory | Sort-Object -Property Name))
   {
-    foreach ($agent in (SkillsAgents))
+    if (-not $script:SkillAgents.ContainsKey($skill.Name))
     {
-      # Fail rather than linking into a directory no agent reads.
-      if ($script:SkillAgentNames -notcontains $agent)
-      {
-        throw "skill '$($skill.Name)' is assigned to unknown agent '$agent'"
-      }
+      # The routing table is exhaustive, so report instead of skipping quietly.
+      Warn "'$($skill.Name)' is not assigned to any agent, skipped"
+      continue
+    }
 
+    foreach ($agent in $script:SkillAgents[$skill.Name])
+    {
       $targetDir = SkillsDir -agent $agent
       New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
 
@@ -952,12 +957,6 @@ function SkillsDir()
     { throw "unknown agent '$agent'" 
     }
   }
-}
-
-# Every skill is linked into every agent's skill directory.
-function SkillsAgents()
-{
-  return @('codex', 'claude', 'omp')
 }
 
 function ProfileConfigs()
