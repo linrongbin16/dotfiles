@@ -63,6 +63,7 @@ Global scope writes:
 | ----------- | ------------------------------------- | -------------------------------------------------------- |
 | Claude Code | `~/.claude/skills/find-docs/SKILL.md` | `~/.claude/rules/context7.md`                             |
 | Codex       | `~/.agents/skills/find-docs/SKILL.md` | `~/.codex/AGENTS.md` (append inside `<!-- context7 -->`) |
+| omp         | `~/.omp/agent/skills/find-docs/SKILL.md` (copied from Codex) | `~/.omp/agent/AGENTS.md` |
 
 `CLAUDE_CONFIG_DIR` relocates `~/.claude` when set.
 
@@ -80,8 +81,23 @@ ctx7 has no `--omp` target (`npx ctx7 setup --omp` is invalid), and omp does not
 read `~/.claude` or `~/.codex` home files.
 
 omp discovers `~/.agents/skills` through its `agents` provider, so the Codex
-install above already makes `find-docs` available to omp. The rule must be
-added separately to omp's user context file:
+install above also makes `find-docs` available to omp. That shared copy is not
+omp-owned: `npx ctx7 remove --codex --cli` deletes it. Keep an omp-owned copy
+in omp's native skills directory:
+
+```bash
+mkdir -p ~/.omp/agent/skills
+rm -rf ~/.omp/agent/skills/find-docs
+cp -R ~/.agents/skills/find-docs ~/.omp/agent/skills/find-docs
+```
+
+The native copy outranks the shared one and survives Codex removal. Identical
+copies collapse to the native skill; if the shared copy changes later, refresh
+this copy to avoid a namespaced duplicate. If you choose to rely on the shared
+copy instead, never run the full Codex removal; use "Remove only the Codex
+rule" below.
+
+The rule must also be added to omp's user context file:
 
 ```bash
 mkdir -p ~/.omp/agent
@@ -99,26 +115,33 @@ Verify omp sees the skill:
 omp skill list --json | jq -r '.skills[] | select(.name == "find-docs") | "\(.source)\t\(.filePath)"'
 ```
 
-If Codex is not configured, put the skill in the same shared root directly:
+Expect `native:user` and `~/.omp/agent/skills/find-docs/SKILL.md`; for a
+project-scoped install, expect `native:project` and `.omp/skills/...`.
+
+If Codex is not configured, install `find-docs` straight into omp's native
+directory:
 
 ```bash
-mkdir -p ~/.agents/skills/find-docs
+mkdir -p ~/.omp/agent/skills/find-docs
 curl -fsSL https://raw.githubusercontent.com/upstash/context7/master/skills/find-docs/SKILL.md \
-  -o ~/.agents/skills/find-docs/SKILL.md
+  -o ~/.omp/agent/skills/find-docs/SKILL.md
 ```
-
-For a strictly omp-native install, repeat the command above with
-`~/.omp/agent/skills/find-docs/SKILL.md` as the target; omp's native provider
-outranks `agents`. Do not keep both copies in the same home: differing copies
-get namespaced as a collision.
 
 `~/.omp/agent` is the active agent directory. Profiles and
 `PI_CODING_AGENT_DIR` relocate it.
 
-For a project-scoped omp setup, running the Codex command with `--project` is
-enough: omp discovers `.agents/skills` and the repository-root `AGENTS.md`. If
-the repository has `.omp/AGENTS.md`, that file shadows the root `AGENTS.md` at
-the same depth, so put the rule there instead.
+For a project-scoped omp setup, copy the project-shared skill into omp's
+project-native directory:
+
+```bash
+mkdir -p .omp/skills
+rm -rf .omp/skills/find-docs
+cp -R .agents/skills/find-docs .omp/skills/find-docs
+```
+
+The repository-root `AGENTS.md` carries the rule, unless the repository has
+`.omp/AGENTS.md`, which shadows it at the same depth; put the rule there
+instead.
 
 ## Authenticate and raise limits
 
@@ -147,7 +170,7 @@ Check the files:
 ```bash
 ls ~/.claude/skills/find-docs/SKILL.md ~/.claude/rules/context7.md \
    ~/.agents/skills/find-docs/SKILL.md ~/.codex/AGENTS.md \
-   ~/.omp/agent/AGENTS.md
+   ~/.omp/agent/skills/find-docs/SKILL.md ~/.omp/agent/AGENTS.md
 ```
 
 Check that no MCP configuration was added:
@@ -166,9 +189,32 @@ trigger without saying "use context7".
 Rerun the setup command with the same flags. It overwrites
 `find-docs/SKILL.md` and the Claude rule file, so local edits to those files are
 lost. Documentation commands use `npx ctx7@latest`, so they follow the latest
-CLI without rerunning setup.
+CLI without rerunning setup. After a Codex update, rerun the copy command from
+"Configure omp": setup rewrites the shared `~/.agents/skills/find-docs` but not
+omp's native copy.
 
 ## Remove
+
+### Remove only the Codex rule, keep the shared skill
+
+`npx ctx7 remove --cli --codex` deletes both Codex's rule and the shared
+`~/.agents/skills/find-docs`. Upstream checks Context7's supported targets
+before keeping a shared skill; a manually added omp rule is invisible to it.
+When another manual setup, or omp without its native copy, still uses the
+shared copy, strip only Codex's rule section:
+
+```bash
+awk '
+  /<!-- context7 -->/ { skip = !skip; next }
+  !skip { print }
+' ~/.codex/AGENTS.md > ~/.codex/AGENTS.md.tmp &&
+  mv ~/.codex/AGENTS.md.tmp ~/.codex/AGENTS.md
+```
+
+This leaves `~/.agents/skills/find-docs` in place. Do not run
+`ctx7 remove --cli --codex` in this case.
+
+### Remove the setup
 
 ```bash
 npx ctx7@latest remove --cli --claude --yes
@@ -177,15 +223,17 @@ npx ctx7@latest remove --cli --codex --yes
 
 `--cli` removes only the CLI + skills setup. Codex removal deletes just the
 `<!-- context7 -->` section of `~/.codex/AGENTS.md` and deletes the file only
-when nothing else remains.
+when nothing else remains; it also deletes `~/.agents/skills/find-docs` unless
+another supported Context7 target still uses it. omp is not a supported target,
+so its native copy is the safeguard: `npx ctx7 remove --codex --cli` leaves
+`~/.omp/agent/skills/find-docs` and omp's rule alone.
 
 For omp, delete the `<!-- context7 -->` section from `~/.omp/agent/AGENTS.md`,
-then remove the skill copy that omp was using:
+then remove its native copy:
 
 ```bash
-rm -rf ~/.agents/skills/find-docs   # only if Codex and other agents do not need it
-# or
 rm -rf ~/.omp/agent/skills/find-docs
+rm -rf .omp/skills/find-docs   # project-scoped install
 ```
 
 Remove a global CLI install separately with `npm uninstall -g ctx7`.
@@ -199,6 +247,6 @@ Remove a global CLI install separately with `npm uninstall -g ctx7`.
 | `unknown option '--omp'`                       | omp has no setup target; follow "Configure omp".                                                |
 | Codex: `ENOTFOUND`, host resolution, `fetch failed` | Rerun the command outside the Codex sandbox or allow network access.                       |
 | `npx` fails or Node too old                    | Upgrade to Node.js >= 22.13.                                                                    |
-| omp lists two `find-docs` skills               | Remove one copy; prefer native `~/.omp/agent/skills`, otherwise the shared `~/.agents/skills`. |
+| omp lists two `find-docs` skills               | Copies differ; refresh `~/.omp/agent/skills/find-docs` from `~/.agents/skills/find-docs`.        |
 | Skill does not trigger                         | Confirm the rule section exists and start a new session.                                        |
 | Setup offline                                  | The CLI falls back to its bundled `find-docs` copy; rerun later to fetch the upstream version.   |
