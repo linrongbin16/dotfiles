@@ -18,7 +18,7 @@ those were not verified.
 ## Architecture and limits
 
 One local daemon at `127.0.0.1:3111` (`:3111` for agent, `:3113` for viewer,
-`:49134` for internal worker) serves every agent. All agents must use the 
+`:49134` for internal worker) serves every agent. All agents must use the
 same daemon, data directory, and secret.
 
 State backends are `file` (default) and `redis`. The file store lives at
@@ -70,6 +70,10 @@ AGENTMEMORY_LLM_TIMEOUT_MS=120000
 - Leave `EMBEDDING_PROVIDER` unset for BM25-only recall. Do not point
   `EMBEDDING_PROVIDER=openai` at an endpoint that lacks `/v1/embeddings`.
 - BM25 handles Chinese through the optional `@node-rs/jieba` dependency.
+- For a local gateway such as magpie, set `AGENTMEMORY_LLM_PROVIDER=openai`
+  and point the three `OPENAI_*` values at it: `OPENAI_BASE_URL`,
+  `OPENAI_API_KEY`, `OPENAI_MODEL`. The gateway must expose
+  `/v1/chat/completions`; embeddings can stay off.
 
 Verify the provider before wiring agents:
 
