@@ -631,6 +631,7 @@ function AddProfileSource([string]$path, [string]$line, [string]$newLine = "`r`n
 
 # Per-skill routing: a skill directory omitted here is skipped, not guessed at.
 $script:SkillAgents = @{
+  'install-agentmemory'        = @('codex', 'claude', 'omp', 'opencode')
   'install-agents-md'          = @('codex', 'claude', 'omp', 'opencode')
   'install-context7'           = @('codex', 'claude', 'omp', 'opencode')
   'install-mcp-memory-service' = @('codex', 'claude', 'omp', 'opencode')
