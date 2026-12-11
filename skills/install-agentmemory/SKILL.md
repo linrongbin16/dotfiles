@@ -5,7 +5,7 @@ description: >-
   with a local file store and an OpenAI-compatible LLM provider. Use when
   setting up shared persistent memory, including the Linux systemd user service.
 metadata:
-  version: "0.1"
+  version: "0.2"
 ---
 
 # Install agentmemory
@@ -47,6 +47,7 @@ CI=1 agentmemory --data-dir "$HOME/.agentmemory/data"
 
 ```bash
 npm install -g @agentmemory/agentmemory@latest --prefix="$HOME/.local"
+npm install -g @huggingface/transformers --prefix="$HOME/.local"
 agentmemory init
 ```
 
@@ -58,6 +59,13 @@ systemd unit expects it there).
 `init` writes `~/.agentmemory/.env` only when absent. The global install is
 required for the systemd unit.
 
+`@huggingface/transformers` is an optional dependency of the daemon that npm can
+leave uninstalled (an empty `node_modules/@huggingface/` under the agentmemory
+package). Installing it into the same prefix is what makes
+`EMBEDDING_PROVIDER=local` work. npm's allow-scripts warning about skipped
+`onnxruntime-node` and `protobufjs` install scripts is harmless: the pipeline
+still runs (verified, 384 dimensions, unit norm).
+
 On Windows, npm writes the shim into the prefix root, not a `bin` below it, so
 the prefix must be the bin directory itself: `--prefix "$env:USERPROFILE\.local\bin"`
 produces `%USERPROFILE%\.local\bin\agentmemory.cmd`. The first start downloads
@@ -65,6 +73,7 @@ the pinned iii engine ZIP into `~/.agentmemory/bin`.
 
 ```powershell
 npm install -g --prefix "$env:USERPROFILE\.local\bin" @agentmemory/agentmemory@latest
+npm install -g --prefix "$env:USERPROFILE\.local\bin" @huggingface/transformers
 agentmemory init
 ```
 
@@ -80,17 +89,16 @@ OPENAI_BASE_URL=http://127.0.0.1:<port>/v1
 OPENAI_MODEL=<model>
 MAX_TOKENS=8192
 AGENTMEMORY_LLM_TIMEOUT_MS=120000
+EMBEDDING_PROVIDER=local
+AGENTMEMORY_AUTO_COMPRESS=true
 ```
 
 - Any non-empty key works for a local endpoint that ignores auth.
 - A provider enables LLM-backed summaries.
-- Leave `EMBEDDING_PROVIDER` unset for BM25-only recall. Do not point
-  `EMBEDDING_PROVIDER=openai` at an endpoint that lacks `/v1/embeddings`.
-- BM25 handles Chinese through the optional `@node-rs/jieba` dependency.
 - For a local gateway such as magpie, set `AGENTMEMORY_LLM_PROVIDER=openai`
   and point the three `OPENAI_*` values at it: `OPENAI_BASE_URL`,
   `OPENAI_API_KEY`, `OPENAI_MODEL`. The gateway must expose
-  `/v1/chat/completions`; embeddings can stay off.
+  `/v1/chat/completions`.
 
 On a Windows host add the data directory and the offset ports:
 
@@ -112,7 +120,7 @@ curl -fsS http://127.0.0.1:3111/agentmemory/livez   # 3112 on Windows
 agentmemory status
 ```
 
-Expect `Provider: llm`; `Embeddings: bm25-only` is normal.
+Expect `Provider: llm` and `Embeddings: local (384 dims)`.
 
 ## Wire agents
 
@@ -170,7 +178,8 @@ opencode api mcp.list                  # agentmemory status connected
 
 A memory saved by one agent must be searchable from another. Test one Chinese
 query and one English query. If Chinese recall is poor, check the daemon stderr
-for the missing-jieba hint; do not add a local embedding service just for this.
+for the missing-jieba hint; local embeddings are English-centric and will not
+fix it.
 
 ## Windows logon task
 
