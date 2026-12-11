@@ -46,10 +46,10 @@ agentmemory init
 
 `--prefix="$HOME/.local"` makes the install location deterministic instead of
 relying on the current npm global prefix. Ensure `$HOME/.local/bin` is on
-`PATH`; the systemd helper expects the binary there.
+`PATH`; the systemd unit expects the binary there.
 
 `init` writes `~/.agentmemory/.env` only when absent. The global install is
-required for the systemd helper.
+required for the systemd unit.
 
 ## LLM provider
 
@@ -137,8 +137,10 @@ for the missing-jieba hint; do not add a local embedding service just for this.
 
 ## Linux systemd user service
 
-Linux only. This unit uses `Type=forking` because the CLI daemonizes and exits;
-the helper waits for health, then writes the compose PID for systemd.
+Linux only. The CLI daemonizes and exits, so the unit uses `Type=oneshot` with
+`RemainAfterExit=yes`. `systemctl status` reports `active (exited)`, and
+`ExecStop` calls `agentmemory stop`. A later daemon crash is not monitored by
+systemd.
 
 `~/.config/systemd/user/agentmemory.service`:
 
@@ -149,55 +151,26 @@ Documentation=https://github.com/rohitg00/agentmemory
 After=network.target
 
 [Service]
-Type=forking
-PIDFile=%t/agentmemory.pid
+Type=oneshot
+RemainAfterExit=yes
 Environment=HOME=%h
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=CI=1
 Environment=AGENTMEMORY_DATA_DIR=%h/.agentmemory/data
+Environment=AGENTMEMORY_WORKER_BIN_DIR=%h/.agentmemory/workers
 WorkingDirectory=%h
-ExecStart=%h/.local/bin/agentmemory-systemd-start
-ExecStop=%h/.local/bin/agentmemory stop --data-dir %h/.agentmemory/data
+ExecStart=%h/.local/bin/agentmemory
+ExecStop=%h/.local/bin/agentmemory stop
 TimeoutStartSec=300
 TimeoutStopSec=180
-Restart=on-failure
-RestartSec=5
-StartLimitIntervalSec=0
 SyslogIdentifier=agentmemory
 
 [Install]
 WantedBy=default.target
 ```
 
-`~/.local/bin/agentmemory-systemd-start` (executable):
-
-```sh
-#!/bin/sh
-set -eu
-
-DATA_DIR="${AGENTMEMORY_DATA_DIR:-$HOME/.agentmemory/data}"
-STATE_FILE="$HOME/.agentmemory/engine-state.json"
-PID_FILE="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/agentmemory.pid"
-BIN="$HOME/.local/bin/agentmemory"
-URL="http://127.0.0.1:3111/agentmemory/livez"
-
-healthy() { curl -fsS --max-time 2 "$URL" >/dev/null 2>&1; }
-
-if ! healthy; then
-  CI=1 "$BIN" --data-dir "$DATA_DIR"
-  i=0
-  while [ "$i" -lt 120 ]; do healthy && break; sleep 1; i=$((i + 1)); done
-fi
-healthy || { echo "agentmemory did not become healthy" >&2; exit 1; }
-
-pid=$(jq -r '.composePid // empty' "$STATE_FILE" 2>/dev/null || true)
-if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
-  echo "no live compose pid in $STATE_FILE" >&2
-  exit 1
-fi
-umask 077
-printf '%s\n' "$pid" > "$PID_FILE"
-```
+`AGENTMEMORY_WORKER_BIN_DIR` is only needed for the pinned local-worker fallback;
+drop it when the registry works.
 
 Enable it:
 
@@ -207,9 +180,11 @@ systemctl --user enable --now agentmemory.service
 loginctl enable-linger "$USER"       # only if Linger=no; needed for boot start
 ```
 
-Manage with `systemctl --user {status,start,stop,restart} agentmemory.service`
-and `journalctl --user -u agentmemory.service -f`. Do **not** use
-`agentmemory stop` while the service is active; it desynchronizes systemd.
+Expect `active (exited)`; use `curl -fsS http://127.0.0.1:3111/agentmemory/livez`
+for actual health. Manage with `systemctl --user {status,start,stop,restart}
+agentmemory.service` and `journalctl --user -u agentmemory.service -f`. Do
+**not** use `agentmemory stop` while the service is active; it desynchronizes
+systemd.
 
 WSL caveat: this starts when the WSL distro starts. Windows booting does not
 launch WSL by itself; a Windows-side Task Scheduler task would be required, and
@@ -219,7 +194,7 @@ that was not tested.
 
 | Symptom                                              | Action                                                                                                                                                                                                                                                                                                                                                                           |
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `REGISTRY_UNREACHABLE` / `api.workers.iii.dev` fails | Download the pinned `state` and `http` workers, verify their SHA-256 from `https://api.workers.iii.dev/w/<name>/versions`, put both in one directory, and set `AGENTMEMORY_WORKER_BIN_DIR` in `.env`. At 0.9.35 the pins were `state@0.22.22` and `http@0.22.8`; read the current pins from `worker-compose.yaml`. Use the matching target archive; tested on Linux x86_64 only. |
+| `REGISTRY_UNREACHABLE` / `api.workers.iii.dev` fails | Download the pinned `state` and `http` workers, verify their SHA-256 from `https://api.workers.iii.dev/w/<name>/versions`, put both in one directory, and set `AGENTMEMORY_WORKER_BIN_DIR` in the systemd unit (or `.env`). At 0.9.35 the pins were `state@0.22.22` and `http@0.22.8`; read the current pins from `worker-compose.yaml`. Use the matching target archive; tested on Linux x86_64 only. |
 | MCP tools missing or reduced                         | The shim may have fallen back to a local store. Ensure the daemon is healthy and the MCP entry uses `AGENTMEMORY_FORCE_PROXY=1` where supported.                                                                                                                                                                                                                                 |
 | OpenCode lists no MCP server                         | Keep the V2 `mcp.servers` shape; run `opencode reload`, then `opencode mcp list`.                                                                                                                                                                                                                                                                                                |
 | Claude says folder not trusted                       | Trust the workspace/plugin in Claude Code, then recheck `/mcp`.                                                                                                                                                                                                                                                                                                                  |
