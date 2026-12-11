@@ -17,7 +17,7 @@ those were not verified.
 
 ## Architecture and limits
 
-One local daemon at `127.0.0.1:3111` (viewer `:3113`) serves every agent. All
+One local daemon at `127.0.0.1:3111` (viewer `:3113`, worker `:49134`) serves every agent. All
 agents must use the same daemon, data directory, and secret.
 
 State backends are `file` (default) and `redis`. The file store lives at
