@@ -91,10 +91,16 @@ MAX_TOKENS=8192
 AGENTMEMORY_LLM_TIMEOUT_MS=120000
 EMBEDDING_PROVIDER=local
 AGENTMEMORY_AUTO_COMPRESS=true
+GRAPH_EXTRACTION_ENABLED=true
 ```
 
 - Any non-empty key works for a local endpoint that ignores auth.
 - A provider enables LLM-backed summaries.
+- `GRAPH_EXTRACTION_ENABLED=true` adds LLM relation extraction at session end
+  (one call per session, input proportional to its observations). A fresh store
+  still reports `graph-index needs-migration`; run
+  `agentmemory graph-index migrate --allow-legacy-scan` once, otherwise the
+  graph recall stream stays off.
 - For a local gateway such as magpie, set `AGENTMEMORY_LLM_PROVIDER=openai`
   and point the three `OPENAI_*` values at it: `OPENAI_BASE_URL`,
   `OPENAI_API_KEY`, `OPENAI_MODEL`. The gateway must expose
