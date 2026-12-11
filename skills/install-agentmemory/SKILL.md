@@ -17,8 +17,9 @@ those were not verified.
 
 ## Architecture and limits
 
-One local daemon at `127.0.0.1:3111` (viewer `:3113`, worker `:49134`) serves every agent. All
-agents must use the same daemon, data directory, and secret.
+One local daemon at `127.0.0.1:3111` (`:3111` for agent, `:3113` for viewer,
+`:49134` for internal worker) serves every agent. All agents must use the 
+same daemon, data directory, and secret.
 
 State backends are `file` (default) and `redis`. The file store lives at
 `<data-dir>/state_store.db`, a directory of scope `.bin` files.
@@ -39,13 +40,16 @@ CI=1 agentmemory --data-dir "$HOME/.agentmemory/data"
 ## Install
 
 ```bash
-npm install -g @agentmemory/agentmemory@latest
+npm install -g @agentmemory/agentmemory@latest --prefix="$HOME/.local"
 agentmemory init
 ```
 
+`--prefix="$HOME/.local"` makes the install location deterministic instead of
+relying on the current npm global prefix. Ensure `$HOME/.local/bin` is on
+`PATH`; the systemd helper expects the binary there.
+
 `init` writes `~/.agentmemory/.env` only when absent. The global install is
-required for the systemd helper; otherwise use
-`npx -y @agentmemory/agentmemory@latest` for every command.
+required for the systemd helper.
 
 ## LLM provider
 
@@ -81,12 +85,12 @@ Expect `Provider: llm`; `Embeddings: bm25-only` is normal.
 Do not mix a plugin with `agentmemory connect` for the same agent; both add MCP
 and duplicate tools/capture.
 
-| Agent | Command | Notes |
-| --- | --- | --- |
-| Claude Code | `claude plugin marketplace add rohitg00/agentmemory` then `claude plugin install agentmemory@agentmemory` | Leave plugin URL/secret empty for local. Trust the workspace/plugin; verify `/mcp`. |
-| Codex | `codex plugin marketplace add rohitg00/agentmemory` then `codex plugin add agentmemory@agentmemory` | Trust the 6 hooks in `/hooks`; verify `codex mcp list`. |
-| omp | `agentmemory connect omp --with-mcp` | Installs under the active OMP agent dir and edits `config.yml`. Restart, then `/agentmemory-status`. |
-| OpenCode | `opencode mcp add agentmemory --global --env AGENTMEMORY_FORCE_PROXY=1 -- npx -y @agentmemory/mcp` | V2 writes `mcp.servers`. Run `opencode reload`; verify `opencode mcp list` shows connected. |
+| Agent       | Command                                                                                                   | Notes                                                                                                |
+| ----------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Claude Code | `claude plugin marketplace add rohitg00/agentmemory` then `claude plugin install agentmemory@agentmemory` | Leave plugin URL/secret empty for local. Trust the workspace/plugin; verify `/mcp`.                  |
+| Codex       | `codex plugin marketplace add rohitg00/agentmemory` then `codex plugin add agentmemory@agentmemory`       | Trust the 6 hooks in `/hooks`; verify `codex mcp list`.                                              |
+| omp         | `agentmemory connect omp --with-mcp`                                                                      | Installs under the active OMP agent dir and edits `config.yml`. Restart, then `/agentmemory-status`. |
+| OpenCode    | `opencode mcp add agentmemory --global --env AGENTMEMORY_FORCE_PROXY=1 -- npx -y @agentmemory/mcp`        | V2 writes `mcp.servers`. Run `opencode reload`; verify `opencode mcp list` shows connected.          |
 
 OpenCode capture plugin: from a checkout of `rohitg00/agentmemory`, copy
 `plugin/opencode/agentmemory-capture.ts` and `plugin/opencode/commands/*.md`
@@ -192,14 +196,14 @@ that was not tested.
 
 ## Troubleshooting
 
-| Symptom | Action |
-| --- | --- |
+| Symptom                                              | Action                                                                                                                                                                                                                                                                                                                                                                           |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `REGISTRY_UNREACHABLE` / `api.workers.iii.dev` fails | Download the pinned `state` and `http` workers, verify their SHA-256 from `https://api.workers.iii.dev/w/<name>/versions`, put both in one directory, and set `AGENTMEMORY_WORKER_BIN_DIR` in `.env`. At 0.9.35 the pins were `state@0.22.22` and `http@0.22.8`; read the current pins from `worker-compose.yaml`. Use the matching target archive; tested on Linux x86_64 only. |
-| MCP tools missing or reduced | The shim may have fallen back to a local store. Ensure the daemon is healthy and the MCP entry uses `AGENTMEMORY_FORCE_PROXY=1` where supported. |
-| OpenCode lists no MCP server | Keep the V2 `mcp.servers` shape; run `opencode reload`, then `opencode mcp list`. |
-| Claude says folder not trusted | Trust the workspace/plugin in Claude Code, then recheck `/mcp`. |
-| Codex captures nothing | Trust the agentmemory hooks in `/hooks`. |
-| Duplicate tools/capture | Remove either the plugin or the `connect`-written MCP entry, not both. |
+| MCP tools missing or reduced                         | The shim may have fallen back to a local store. Ensure the daemon is healthy and the MCP entry uses `AGENTMEMORY_FORCE_PROXY=1` where supported.                                                                                                                                                                                                                                 |
+| OpenCode lists no MCP server                         | Keep the V2 `mcp.servers` shape; run `opencode reload`, then `opencode mcp list`.                                                                                                                                                                                                                                                                                                |
+| Claude says folder not trusted                       | Trust the workspace/plugin in Claude Code, then recheck `/mcp`.                                                                                                                                                                                                                                                                                                                  |
+| Codex captures nothing                               | Trust the agentmemory hooks in `/hooks`.                                                                                                                                                                                                                                                                                                                                         |
+| Duplicate tools/capture                              | Remove either the plugin or the `connect`-written MCP entry, not both.                                                                                                                                                                                                                                                                                                           |
 
 ## Backup
 
