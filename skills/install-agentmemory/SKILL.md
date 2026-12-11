@@ -10,16 +10,21 @@ metadata:
 
 # Install agentmemory
 
-Verified on Linux/WSL2 with agentmemory 0.9.35. macOS uses the same POSIX CLI
-but was not tested. Native Windows was not tested; use WSL2, which is the
-verified Windows path. No launchd or Task Scheduler unit is included because
-those were not verified.
+Verified on Linux/WSL2 and Windows 11 with agentmemory 0.9.35. macOS uses the
+same POSIX CLI but was not tested.
 
 ## Architecture and limits
 
-One local daemon at `127.0.0.1:3111` (`:3111` for agent, `:3113` for viewer,
-`:49134` for internal worker) serves every agent. All agents must use the
+One local daemon at `127.0.0.1:3111` (`:3111` for REST, `:3113` for viewer,
+`:49134` for engine) serves every agent. All agents must use the
 same daemon, data directory, and secret.
+
+A native Windows host uses one port above that — `3112` REST, `3114` viewer,
+`49135` engine — so it can coexist with a WSL2 daemon still on
+`3111`/`3113`/`49134`. `III_REST_PORT=3112` derives the other two; set all
+three explicitly when both instances must keep running. Every client on the
+Windows side needs `AGENTMEMORY_URL=http://127.0.0.1:3112` (user environment
+variable) because the CLI, plugins, and hooks all default to 3111.
 
 State backends are `file` (default) and `redis`. The file store lives at
 `<data-dir>/state_store.db`, a directory of scope `.bin` files.
@@ -34,7 +39,8 @@ CI=1 agentmemory --data-dir "$HOME/.agentmemory/data"
 ## Prerequisites
 
 - Node.js 20+, npm/npx, and `curl`, `sh`, `tar` on POSIX.
-- Ports `3111`, `3113`, `49134` free.
+- Ports `3111`, `3113`, `49134` free. A native Windows host uses
+  `3112`, `3114`, `49135` instead, so a WSL2 daemon can keep the defaults.
 - Target agents installed: `claude`, `codex`, `omp`, `opencode`.
 
 ## Install
@@ -45,11 +51,22 @@ agentmemory init
 ```
 
 `--prefix="$HOME/.local"` makes the install location deterministic instead of
-relying on the current npm global prefix. Ensure `$HOME/.local/bin` is on
-`PATH`; the systemd unit expects the binary there.
+relying on the current npm global prefix. On macOS/Linux npm links the binary
+to `$HOME/.local/bin/agentmemory`; ensure that directory is on `PATH` (the
+systemd unit expects it there).
 
 `init` writes `~/.agentmemory/.env` only when absent. The global install is
 required for the systemd unit.
+
+On Windows, npm writes the shim into the prefix root, not a `bin` below it, so
+the prefix must be the bin directory itself: `--prefix "$env:USERPROFILE\.local\bin"`
+produces `%USERPROFILE%\.local\bin\agentmemory.cmd`. The first start downloads
+the pinned iii engine ZIP into `~/.agentmemory/bin`.
+
+```powershell
+npm install -g --prefix "$env:USERPROFILE\.local\bin" @agentmemory/agentmemory@latest
+agentmemory init
+```
 
 ## LLM provider
 
@@ -75,10 +92,23 @@ AGENTMEMORY_LLM_TIMEOUT_MS=120000
   `OPENAI_API_KEY`, `OPENAI_MODEL`. The gateway must expose
   `/v1/chat/completions`; embeddings can stay off.
 
+On a Windows host add the data directory and the offset ports:
+
+```env
+AGENTMEMORY_DATA_DIR=C:/Users/<you>/.agentmemory/data
+AGENTMEMORY_URL=http://127.0.0.1:3112
+III_REST_PORT=3112
+III_VIEWER_PORT=3114
+III_ENGINE_PORT=49135
+```
+
+`AGENTMEMORY_URL` in the user environment overrides the file for clients that
+never read `~/.agentmemory/.env` (the omp extension, the OpenCode plugin).
+
 Verify the provider before wiring agents:
 
 ```bash
-curl -fsS http://127.0.0.1:3111/agentmemory/livez
+curl -fsS http://127.0.0.1:3111/agentmemory/livez   # 3112 on Windows
 agentmemory status
 ```
 
@@ -94,7 +124,14 @@ and duplicate tools/capture.
 | Claude Code | `claude plugin marketplace add rohitg00/agentmemory` then `claude plugin install agentmemory@agentmemory` | Leave plugin URL/secret empty for local. Trust the workspace/plugin; verify `/mcp`.                  |
 | Codex       | `codex plugin marketplace add rohitg00/agentmemory` then `codex plugin add agentmemory@agentmemory`       | Trust the 6 hooks in `/hooks`; verify `codex mcp list`.                                              |
 | omp         | `agentmemory connect omp --with-mcp`                                                                      | Installs under the active OMP agent dir and edits `config.yml`. Restart, then `/agentmemory-status`. |
-| OpenCode    | `opencode mcp add agentmemory --global --env AGENTMEMORY_FORCE_PROXY=1 -- npx -y @agentmemory/mcp`        | V2 writes `mcp.servers`. Run `opencode reload`; verify `opencode mcp list` shows connected.          |
+| OpenCode    | `opencode mcp add agentmemory --global --env AGENTMEMORY_FORCE_PROXY=1 -- npx -y @agentmemory/mcp`        | V2 writes `mcp.servers`. Verify with `opencode api mcp.list`; `opencode mcp list` can print "No MCP servers configured" even while connected. |
+
+On a Windows host every client must be pointed at 3112 explicitly: pipe
+`{"agentmemory_url":"http://127.0.0.1:3112"}` to
+`claude plugin configure agentmemory@agentmemory --values-stdin`, add
+`--env AGENTMEMORY_URL=http://127.0.0.1:3112` to the OpenCode `mcp add`, and
+export `AGENTMEMORY_URL` as a user environment variable for the omp extension
+and the Codex hooks.
 
 OpenCode capture plugin: from a checkout of `rohitg00/agentmemory`, copy
 `plugin/opencode/agentmemory-capture.ts` and `plugin/opencode/commands/*.md`
@@ -128,12 +165,31 @@ Run one real session in each agent. Then:
 
 ```bash
 agentmemory status                     # sessions/observations increased
-opencode mcp list                      # ✓ agentmemory connected
+opencode api mcp.list                  # agentmemory status connected
 ```
 
 A memory saved by one agent must be searchable from another. Test one Chinese
 query and one English query. If Chinese recall is poor, check the daemon stderr
 for the missing-jieba hint; do not add a local embedding service just for this.
+
+## Windows logon task
+
+No systemd. Register a logon task that runs the npm shim:
+
+```powershell
+$exe = "$env:USERPROFILE\.local\bin\agentmemory.cmd"
+$log = "$env:USERPROFILE\.agentmemory\daemon.log"
+$a = New-ScheduledTaskAction -Execute pwsh.exe `
+  -Argument "-NoLogo -NoProfile -WindowStyle Hidden -Command `"& '$exe' *> '$log'`""
+$t = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+Register-ScheduledTask agentmemory -Action $a -Trigger $t -Force
+Start-ScheduledTask agentmemory
+```
+
+`Start-ScheduledTask` proves it now; after that the daemon returns at every
+logon. `agentmemory stop` stops the processes but leaves the task in place. A
+crash is not restarted unless the task adds `-RestartCount`/`-RestartInterval`
+through `New-ScheduledTaskSettingsSet`.
 
 ## Linux systemd user service
 
@@ -196,7 +252,8 @@ that was not tested.
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `REGISTRY_UNREACHABLE` / `api.workers.iii.dev` fails | Download the pinned `state` and `http` workers, verify their SHA-256 from `https://api.workers.iii.dev/w/<name>/versions`, put both in one directory, and set `AGENTMEMORY_WORKER_BIN_DIR` in the systemd unit (or `.env`). At 0.9.35 the pins were `state@0.22.22` and `http@0.22.8`; read the current pins from `worker-compose.yaml`. Use the matching target archive; tested on Linux x86_64 only. |
 | MCP tools missing or reduced                         | The shim may have fallen back to a local store. Ensure the daemon is healthy and the MCP entry uses `AGENTMEMORY_FORCE_PROXY=1` where supported.                                                                                                                                                                                                                                 |
-| OpenCode lists no MCP server                         | Keep the V2 `mcp.servers` shape; run `opencode reload`, then `opencode mcp list`.                                                                                                                                                                                                                                                                                                |
+| OpenCode lists no MCP server                         | Keep the V2 `mcp.servers` shape; run `opencode service restart`, then check `opencode api mcp.list` (the `opencode mcp list` command can print none while the server reports connected).                                                                                                                                                                                         |
+| Windows: engine fails with `os error 10048`          | Something already holds 3111/49134 — usually a WSL2 daemon relayed onto Windows localhost. Stop it in WSL (`systemctl --user disable --now agentmemory.service`) or run the Windows instance on `3112`/`3114`/`49135`.                                                                                                                                                          |
 | Claude says folder not trusted                       | Trust the workspace/plugin in Claude Code, then recheck `/mcp`.                                                                                                                                                                                                                                                                                                                  |
 | Codex captures nothing                               | Trust the agentmemory hooks in `/hooks`.                                                                                                                                                                                                                                                                                                                                         |
 | Duplicate tools/capture                              | Remove either the plugin or the `connect`-written MCP entry, not both.                                                                                                                                                                                                                                                                                                           |
