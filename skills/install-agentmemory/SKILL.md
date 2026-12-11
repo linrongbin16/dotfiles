@@ -102,6 +102,23 @@ into the OpenCode config's `plugins/` and `commands/` directories. Resolve that
 directory with `${OPENCODE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode}`.
 Do not also list the file under the `plugins` config key.
 
+Install the 17 agentmemory skills for OpenCode, then copy them into OpenCode's
+native skills directory so OpenCode does not depend on the shared
+`~/.agents/skills` compatibility source:
+
+```bash
+npx -y skills@latest add rohitg00/agentmemory -g -a opencode -y --copy
+
+OPENCODE_DIR="${OPENCODE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode}"
+mkdir -p "$OPENCODE_DIR/skills"
+cp -R ~/.agents/skills/agentmemory-* ~/.agents/skills/commit-* \
+  ~/.agents/skills/{forget,handoff,lesson,memory-discipline,recall,recap,remember,session-history,write-agentmemory-skill} \
+  "$OPENCODE_DIR/skills/"
+```
+
+`skills remove` also deleted the native copies in testing; remove the
+shared directories manually if you want to avoid a second set for Codex.
+
 Do not use `agentmemory connect opencode`: it writes the older
 `mcp.agentmemory` shape. OpenCode 2.x uses `mcp.servers`.
 
