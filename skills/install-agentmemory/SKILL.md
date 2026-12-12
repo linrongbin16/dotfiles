@@ -5,7 +5,7 @@ description: >-
   with a local file store and an OpenAI-compatible LLM provider. Use when
   setting up shared persistent memory, including the Linux systemd user service.
 metadata:
-  version: "0.2"
+  version: "0.3"
 ---
 
 # Install agentmemory
@@ -41,13 +41,15 @@ CI=1 agentmemory --data-dir "$HOME/.agentmemory/data"
 - Node.js 20+, npm/npx, and `curl`, `sh`, `tar` on POSIX.
 - Ports `3111`, `3113`, `49134` free. A native Windows host uses
   `3112`, `3114`, `49135` instead, so a WSL2 daemon can keep the defaults.
+- Ollama installed with `bge-m3` pulled, and `11434` free for it.
+- magpie installed and running in the tray; it serves `http://127.0.0.1:3425/v1`
+  and the `group/agentmemory` chat model.
 - Target agents installed: `claude`, `codex`, `omp`, `opencode`.
 
 ## Install
 
 ```bash
 npm install -g @agentmemory/agentmemory@latest --prefix="$HOME/.local"
-npm install -g @huggingface/transformers --prefix="$HOME/.local"
 agentmemory init
 ```
 
@@ -59,13 +61,6 @@ systemd unit expects it there).
 `init` writes `~/.agentmemory/.env` only when absent. The global install is
 required for the systemd unit.
 
-`@huggingface/transformers` is an optional dependency of the daemon that npm can
-leave uninstalled (an empty `node_modules/@huggingface/` under the agentmemory
-package). Installing it into the same prefix is what makes
-`EMBEDDING_PROVIDER=local` work. npm's allow-scripts warning about skipped
-`onnxruntime-node` and `protobufjs` install scripts is harmless: the pipeline
-still runs (verified, 384 dimensions, unit norm).
-
 On Windows, npm writes the shim into the prefix root, not a `bin` below it, so
 the prefix must be the bin directory itself: `--prefix "$env:USERPROFILE\.local\bin"`
 produces `%USERPROFILE%\.local\bin\agentmemory.cmd`. The first start downloads
@@ -73,7 +68,6 @@ the pinned iii engine ZIP into `~/.agentmemory/bin`.
 
 ```powershell
 npm install -g --prefix "$env:USERPROFILE\.local\bin" @agentmemory/agentmemory@latest
-npm install -g --prefix "$env:USERPROFILE\.local\bin" @huggingface/transformers
 agentmemory init
 ```
 
@@ -84,27 +78,34 @@ Edit `~/.agentmemory/.env`:
 ```env
 AGENTMEMORY_STATE_BACKEND=file
 AGENTMEMORY_LLM_PROVIDER=openai
-OPENAI_API_KEY=<key>
-OPENAI_BASE_URL=http://127.0.0.1:<port>/v1
-OPENAI_MODEL=<model>
+OPENAI_API_KEY=magpie
+OPENAI_BASE_URL=http://127.0.0.1:3425/v1
+OPENAI_MODEL=group/agentmemory
 MAX_TOKENS=8192
 AGENTMEMORY_LLM_TIMEOUT_MS=120000
-EMBEDDING_PROVIDER=local
+EMBEDDING_PROVIDER=openai
+OPENAI_EMBEDDING_BASE_URL=http://127.0.0.1:11434/v1
+OPENAI_EMBEDDING_API_KEY=ollama
+OPENAI_EMBEDDING_MODEL=bge-m3
+OPENAI_EMBEDDING_DIMENSIONS=1024
 AGENTMEMORY_AUTO_COMPRESS=true
 GRAPH_EXTRACTION_ENABLED=true
 ```
 
-- Any non-empty key works for a local endpoint that ignores auth.
+The five embedding keys are fixed: Ollama with `bge-m3` at 1024 dimensions is
+the only embedding path. The Ollama section below covers installing it.
+
+The three chat keys are fixed too: magpie at `127.0.0.1:3425` serves
+`group/agentmemory` and does not check the API key, so `OPENAI_API_KEY=magpie`.
+
+- magpie must be running before the daemon starts. `curl -s
+  http://127.0.0.1:3425/v1/models` must list `group/agentmemory`.
 - A provider enables LLM-backed summaries.
 - `GRAPH_EXTRACTION_ENABLED=true` adds LLM relation extraction at session end
   (one call per session, input proportional to its observations). A fresh store
   still reports `graph-index needs-migration`; run
   `agentmemory graph-index migrate --allow-legacy-scan` once, otherwise the
   graph recall stream stays off.
-- For a local gateway such as magpie, set `AGENTMEMORY_LLM_PROVIDER=openai`
-  and point the three `OPENAI_*` values at it: `OPENAI_BASE_URL`,
-  `OPENAI_API_KEY`, `OPENAI_MODEL`. The gateway must expose
-  `/v1/chat/completions`.
 
 On a Windows host add the data directory and the offset ports:
 
@@ -119,14 +120,68 @@ III_ENGINE_PORT=49135
 `AGENTMEMORY_URL` in the user environment overrides the file for clients that
 never read `~/.agentmemory/.env` (the omp extension, the OpenCode plugin).
 
-Verify the provider before wiring agents:
+## Ollama and bge-m3 embeddings (Windows)
+
+Ollama is installed for multilingual embeddings only; chat stays on magpie.
+Verified with Ollama 0.40.22 on a CPU-only Windows 11 host.
+
+### Install and autostart
+
+Install Ollama for Windows and launch it once from the Start menu. The app
+(`ollama app.exe`) runs in the tray, starts `ollama.exe serve` as its child on
+`127.0.0.1:11434`, and writes its own Startup shortcut, so it returns at every
+logon. That is the supported shape; do not wrap it in a Windows service or a
+SYSTEM boot task, which adds nothing for a per-user tool and drops the
+interactive session.
+
+The CLI may not be on `PATH`. Call
+`"$env:LOCALAPPDATA\Programs\Ollama\ollama.exe"` or use the REST API. Set
+`OLLAMA_HOST=127.0.0.1:11434` and `OLLAMA_KEEP_ALIVE=-1` as user variables, then
+restart the app once: the server binds loopback only and keeps `bge-m3`
+resident.
+
+Model pulls go to `registry.ollama.ai`, which needs the local proxy on this
+network. Keep `HTTP_PROXY` and `HTTPS_PROXY` as user variables with
+`NO_PROXY=127.0.0.1,localhost`; the tray app inherits them at logon.
+
+```powershell
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.ollama\models"
+& "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" pull bge-m3
+```
+
+`bge-m3` is 1.2 GB, 1024 dimensions, 8192 context, 100+ languages. Without the
+models directory the daemon log warns `models path not accessible`.
+
+### Point agentmemory at it
+
+The `.env` block above sets `EMBEDDING_PROVIDER=openai` against
+`http://127.0.0.1:11434/v1` with `bge-m3` at 1024 dimensions. Write it after
+`agentmemory init` and before the first daemon start.
+
+`OPENAI_EMBEDDING_BASE_URL` is explicit on purpose: without it embeddings fall
+back to `OPENAI_BASE_URL`, and magpie answers `no embedding model`.
+`OPENAI_EMBEDDING_DIMENSIONS` is required because the built-in dimension table
+knows only OpenAI models and defaults to 1536.
+
+Probe the endpoint before the first start:
 
 ```bash
-curl -fsS http://127.0.0.1:3111/agentmemory/livez   # 3112 on Windows
+curl -s http://127.0.0.1:11434/v1/embeddings \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"bge-m3","input":["hello","你好"]}' | jq '.data[0].embedding | length'
+```
+
+Expect `1024`. Start the daemon, then verify:
+
+```bash
+curl -fsS http://127.0.0.1:3112/agentmemory/livez
 agentmemory status
 ```
 
-Expect `Provider: llm` and `Embeddings: local (384 dims)`.
+Expect `Provider: llm` and `Embeddings: openai (1024 dims)`. A store created with
+these keys holds only 1024-dimension vectors, so there is no re-embedding step.
+
+New observations get their vector when captured.
 
 ## Wire agents
 
@@ -182,10 +237,14 @@ agentmemory status                     # sessions/observations increased
 opencode api mcp.list                  # agentmemory status connected
 ```
 
-A memory saved by one agent must be searchable from another. Test one Chinese
-query and one English query. If Chinese recall is poor, check the daemon stderr
-for the missing-jieba hint; local embeddings are English-centric and will not
-fix it.
+A memory saved by one agent must be searchable from another. Save one memory in
+Chinese and one in English, then query each in the other language. Chinese BM25
+works once `@node-rs/jieba` is loaded (it ships inside the agentmemory package);
+the missing-jieba hint in the daemon stderr means segmentation fell back to
+whole runs. Cross-language hits come from `bge-m3`; BM25 and the graph alone are
+language-specific. Ranking favours documents that share the query language
+because BM25 and the graph contribute too, so keep bilingual `concepts` on saved
+memories.
 
 ## Windows logon task
 
@@ -272,6 +331,8 @@ that was not tested.
 | Claude says folder not trusted                       | Trust the workspace/plugin in Claude Code, then recheck `/mcp`.                                                                                                                                                                                                                                                                                                                  |
 | Codex captures nothing                               | Trust the agentmemory hooks in `/hooks`.                                                                                                                                                                                                                                                                                                                                         |
 | Duplicate tools/capture                              | Remove either the plugin or the `connect`-written MCP entry, not both.                                                                                                                                                                                                                                                                                                           |
+| Embedding calls fail with `no embedding model`       | `OPENAI_EMBEDDING_BASE_URL` is unset, so embeddings went to `OPENAI_BASE_URL`, which serves chat only. |
+| `ollama pull` stalls or times out                    | Pulls go through `HTTP_PROXY`. Set it as a user variable, restart the tray app, then retry. |
 
 ## Backup
 
