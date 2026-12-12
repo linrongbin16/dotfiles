@@ -1,4 +1,6 @@
 <!-- .dotfiles/AGENTS.md -->
+**Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
+
 ## 1. Think Before Coding
 
 **Don't assume. Don't hide confusion. Surface tradeoffs.**
@@ -55,9 +57,11 @@ For multi-step tasks, state a brief plan:
 
 Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
 
+## 5. Note
+
+- On a Windows host with WSL enabled, stay off the WSL side unless the user explicitly asks. On the WSL side, likewise stay off the Windows host.
+
 ---
 
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
-
-**Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
 <!-- .dotfiles/AGENTS.md -->
