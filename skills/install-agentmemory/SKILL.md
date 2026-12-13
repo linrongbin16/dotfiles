@@ -36,14 +36,22 @@ on every start:
 CI=1 agentmemory --data-dir "$HOME/.agentmemory/data"
 ```
 
+Two companion services must already be running. **magpie** on
+`127.0.0.1:3425` serves the chat model `group/agentmemory`;
+**Ollama** on `127.0.0.1:11434` serves the `bge-m3` embeddings. The daemon
+has no LLM of its own: without magpie it cannot summarize or extract
+relations, and without Ollama it cannot embed. Neither is installed by this
+skill's commands.
+
 ## Prerequisites
 
 - Node.js 20+, npm/npx, and `curl`, `sh`, `tar` on POSIX.
 - Ports `3111`, `3113`, `49134` free. A native Windows host uses
   `3112`, `3114`, `49135` instead, so a WSL2 daemon can keep the defaults.
-- Ollama installed with `bge-m3` pulled, and `11434` free for it.
-- magpie installed and running in the tray; it serves `http://127.0.0.1:3425/v1`
-  and the `group/agentmemory` chat model.
+- **magpie** (required, chat): installed and running in the tray; it serves
+  `http://127.0.0.1:3425/v1` and the `group/agentmemory` chat model.
+- **Ollama** (required, embeddings): installed with `bge-m3` pulled, listening
+  on `127.0.0.1:11434`.
 - Target agents installed: `claude`, `codex`, `omp`, `opencode`.
 
 ## Install
@@ -99,7 +107,7 @@ The three chat keys are fixed too: magpie at `127.0.0.1:3425` serves
 `group/agentmemory` and does not check the API key, so `OPENAI_API_KEY=magpie`.
 
 - magpie must be running before the daemon starts. `curl -s
-  http://127.0.0.1:3425/v1/models` must list `group/agentmemory`.
+http://127.0.0.1:3425/v1/models` must list `group/agentmemory`.
 - A provider enables LLM-backed summaries.
 - `GRAPH_EXTRACTION_ENABLED=true` adds LLM relation extraction at session end
   (one call per session, input proportional to its observations). A fresh store
@@ -188,11 +196,11 @@ New observations get their vector when captured.
 Do not mix a plugin with `agentmemory connect` for the same agent; both add MCP
 and duplicate tools/capture.
 
-| Agent       | Command                                                                                                   | Notes                                                                                                |
-| ----------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Claude Code | `claude plugin marketplace add rohitg00/agentmemory` then `claude plugin install agentmemory@agentmemory` | Leave plugin URL/secret empty for local. Trust the workspace/plugin; verify `/mcp`.                  |
-| Codex       | `codex plugin marketplace add rohitg00/agentmemory` then `codex plugin add agentmemory@agentmemory`       | Trust the 6 hooks in `/hooks`; verify `codex mcp list`.                                              |
-| omp         | `agentmemory connect omp --with-mcp`                                                                      | Installs under the active OMP agent dir and edits `config.yml`. Restart, then `/agentmemory-status`. |
+| Agent       | Command                                                                                                   | Notes                                                                                                                                         |
+| ----------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code | `claude plugin marketplace add rohitg00/agentmemory` then `claude plugin install agentmemory@agentmemory` | Leave plugin URL/secret empty for local. Trust the workspace/plugin; verify `/mcp`.                                                           |
+| Codex       | `codex plugin marketplace add rohitg00/agentmemory` then `codex plugin add agentmemory@agentmemory`       | Trust the 6 hooks in `/hooks`; verify `codex mcp list`.                                                                                       |
+| omp         | `agentmemory connect omp --with-mcp`                                                                      | Installs under the active OMP agent dir and edits `config.yml`. Restart, then `/agentmemory-status`.                                          |
 | OpenCode    | `opencode mcp add agentmemory --global --env AGENTMEMORY_FORCE_PROXY=1 -- npx -y @agentmemory/mcp`        | V2 writes `mcp.servers`. Verify with `opencode api mcp.list`; `opencode mcp list` can print "No MCP servers configured" even while connected. |
 
 On a Windows host every client must be pointed at 3112 explicitly: pipe
@@ -322,17 +330,17 @@ that was not tested.
 
 ## Troubleshooting
 
-| Symptom                                              | Action                                                                                                                                                                                                                                                                                                                                                                           |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Symptom                                              | Action                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `REGISTRY_UNREACHABLE` / `api.workers.iii.dev` fails | Download the pinned `state` and `http` workers, verify their SHA-256 from `https://api.workers.iii.dev/w/<name>/versions`, put both in one directory, and set `AGENTMEMORY_WORKER_BIN_DIR` in the systemd unit (or `.env`). At 0.9.35 the pins were `state@0.22.22` and `http@0.22.8`; read the current pins from `worker-compose.yaml`. Use the matching target archive; tested on Linux x86_64 only. |
-| MCP tools missing or reduced                         | The shim may have fallen back to a local store. Ensure the daemon is healthy and the MCP entry uses `AGENTMEMORY_FORCE_PROXY=1` where supported.                                                                                                                                                                                                                                 |
-| OpenCode lists no MCP server                         | Keep the V2 `mcp.servers` shape; run `opencode service restart`, then check `opencode api mcp.list` (the `opencode mcp list` command can print none while the server reports connected).                                                                                                                                                                                         |
-| Windows: engine fails with `os error 10048`          | Something already holds 3111/49134 — usually a WSL2 daemon relayed onto Windows localhost. Stop it in WSL (`systemctl --user disable --now agentmemory.service`) or run the Windows instance on `3112`/`3114`/`49135`.                                                                                                                                                          |
-| Claude says folder not trusted                       | Trust the workspace/plugin in Claude Code, then recheck `/mcp`.                                                                                                                                                                                                                                                                                                                  |
-| Codex captures nothing                               | Trust the agentmemory hooks in `/hooks`.                                                                                                                                                                                                                                                                                                                                         |
-| Duplicate tools/capture                              | Remove either the plugin or the `connect`-written MCP entry, not both.                                                                                                                                                                                                                                                                                                           |
-| Embedding calls fail with `no embedding model`       | `OPENAI_EMBEDDING_BASE_URL` is unset, so embeddings went to `OPENAI_BASE_URL`, which serves chat only. |
-| `ollama pull` stalls or times out                    | Pulls go through `HTTP_PROXY`. Set it as a user variable, restart the tray app, then retry. |
+| MCP tools missing or reduced                         | The shim may have fallen back to a local store. Ensure the daemon is healthy and the MCP entry uses `AGENTMEMORY_FORCE_PROXY=1` where supported.                                                                                                                                                                                                                                                       |
+| OpenCode lists no MCP server                         | Keep the V2 `mcp.servers` shape; run `opencode service restart`, then check `opencode api mcp.list` (the `opencode mcp list` command can print none while the server reports connected).                                                                                                                                                                                                               |
+| Windows: engine fails with `os error 10048`          | Something already holds 3111/49134 — usually a WSL2 daemon relayed onto Windows localhost. Stop it in WSL (`systemctl --user disable --now agentmemory.service`) or run the Windows instance on `3112`/`3114`/`49135`.                                                                                                                                                                                 |
+| Claude says folder not trusted                       | Trust the workspace/plugin in Claude Code, then recheck `/mcp`.                                                                                                                                                                                                                                                                                                                                        |
+| Codex captures nothing                               | Trust the agentmemory hooks in `/hooks`.                                                                                                                                                                                                                                                                                                                                                               |
+| Duplicate tools/capture                              | Remove either the plugin or the `connect`-written MCP entry, not both.                                                                                                                                                                                                                                                                                                                                 |
+| Embedding calls fail with `no embedding model`       | `OPENAI_EMBEDDING_BASE_URL` is unset, so embeddings went to `OPENAI_BASE_URL`, which serves chat only.                                                                                                                                                                                                                                                                                                 |
+| `ollama pull` stalls or times out                    | Pulls go through `HTTP_PROXY`. Set it as a user variable, restart the tray app, then retry.                                                                                                                                                                                                                                                                                                            |
 
 ## Backup
 
