@@ -54,7 +54,10 @@ skill's commands.
   on `127.0.0.1:11434`.
 - Target agents installed: `claude`, `codex`, `omp`, `opencode`.
 
-If **magpie** and **Ollama** is not installed or running, ask user to provide it.
+If **magpie** and **Ollama** is not installed or serves their URL, ask user to provide it.
+
+In Windows WSL linux, since WSL linux can share localhost network with Windows host,
+user should install magpie and Ollama on Windows host, not WSL linux.
 
 ## Install
 
