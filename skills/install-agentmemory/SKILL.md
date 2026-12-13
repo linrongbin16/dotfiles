@@ -198,10 +198,39 @@ curl -fsS http://127.0.0.1:3112/agentmemory/livez
 agentmemory status
 ```
 
-Expect `Provider: llm` and `Embeddings: openai (1024 dims)`. A store created with
-these keys holds only 1024-dimension vectors, so there is no re-embedding step.
+Expect `Provider: llm` and `Embeddings: openai (1024 dims)`. New observations
+get their vector when captured, so a fresh store needs no re-embedding.
 
-New observations get their vector when captured.
+An existing store written at another dimension — a `local` 384-dim index is the
+common case — cannot be reused: cross-dimension cosine returns 0, and the
+daemon refuses to start with
+`Refusing to start: persisted vector index has N of N vectors with the wrong dimension`.
+Discard those vectors once and re-embed in batches:
+
+1. Add `AGENTMEMORY_DROP_STALE_INDEX=true` and `AGENTMEMORY_VECTOR_BACKFILL=all`
+   to `.env`, then start the daemon. The boot log reports
+   `discarding the persisted vectors`; the index rebuilds from live
+   observations.
+2. Backfill runs in the background at `AGENTMEMORY_VECTOR_BACKFILL_MAX`
+   documents per boot (default 500). At the limit the state turns `paused` with
+   `This start reached its limit of 500 documents`; restart to embed the next
+   batch. About 1100 documents took three stop/start cycles.
+3. Once the state is `idle` with nothing pending, remove
+   `AGENTMEMORY_DROP_STALE_INDEX`. The 1024-dim index is persisted and later
+   starts load it. `AGENTMEMORY_VECTOR_BACKFILL=all` can stay; it only
+   authorizes a whole-store backfill.
+
+Watch progress from the viewer's health page, or from the status endpoint
+(needs the daemon secret):
+
+```bash
+curl -s -H "Authorization: Bearer $(cat ~/.agentmemory/secret)" \
+  http://127.0.0.1:3111/agentmemory/status |
+  jq '.index | {vectorBackfillState, vectorDocuments, bm25Documents, pendingVectorBackfill}'
+```
+
+`vectorDocuments` climbs to `bm25Documents` and `pendingVectorBackfill` reaches
+0. On the Windows host, use port `3112`.
 
 ## Wire agents
 
@@ -352,6 +381,7 @@ that was not tested.
 | Codex captures nothing                               | Trust the agentmemory hooks in `/hooks`.                                                                                                                                                                                                                                                                                                                                                               |
 | Duplicate tools/capture                              | Remove either the plugin or the `connect`-written MCP entry, not both.                                                                                                                                                                                                                                                                                                                                 |
 | Embedding calls fail with `no embedding model`       | `OPENAI_EMBEDDING_BASE_URL` is unset, so embeddings went to `OPENAI_BASE_URL`, which serves chat only.                                                                                                                                                                                                                                                                                                 |
+| Embedding switch leaves the daemon refusing to start | Persisted vectors were written at another dimension (e.g. `local`, 384). Add `AGENTMEMORY_DROP_STALE_INDEX=true` and `AGENTMEMORY_VECTOR_BACKFILL=all`, start, restart once per 500-document batch until `vectorBackfillState` is `idle`, then remove the drop flag. |
 | `ollama pull` stalls or times out                    | Pulls go through `HTTP_PROXY`. Set it as a user variable, restart the tray app, then retry.                                                                                                                                                                                                                                                                                                            |
 
 ## Backup
