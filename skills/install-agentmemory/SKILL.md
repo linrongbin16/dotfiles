@@ -45,10 +45,11 @@ skill's commands.
 
 ## Prerequisites
 
-- Node.js 20+, npm/npx, and `curl`, `sh`, `tar` on POSIX.
+- Node.js 20+ (the package declares `>=20`), npm/npx, and `curl`, `sh`, `tar`,
+  `jq` on POSIX.
 - Ports `3111`, `3113`, `49134` free. A native Windows host uses
   `3112`, `3114`, `49135` instead, so a WSL2 daemon can keep the defaults.
-- **magpie** (required, chat): installed and running in the tray; it serves
+- **magpie** (required, chat): installed and running (tray app on Windows); it serves
   `http://127.0.0.1:3425/v1` and the `group/agentmemory` chat model.
 - **Ollama** (required, embeddings): installed with `bge-m3` pulled, listening
   on `127.0.0.1:11434`; `/v1/models` lists it as `bge-m3:latest`.
@@ -63,8 +64,13 @@ http://127.0.0.1:11434/v1/models` will list all installed models.
 If doesn't contain `bge-m3` (`bge-m3:latest`), then pull it.
 If Ollama is not installed or running, ask user to provide it.
 
-In Windows WSL linux, since WSL linux can share localhost network with Windows host,
-user should install magpie and Ollama on Windows host, not WSL linux.
+On a Windows host with WSL2, install magpie and Ollama on Windows, not in the
+distro. `127.0.0.1` reaches them from the distro only in mirrored networking
+mode (`[wsl2]` `networkingMode=mirrored` in `%USERPROFILE%\.wslconfig`); the
+`curl` probes below are the check. In the default NAT mode the Windows loopback
+is not visible from the distro: point `OPENAI_BASE_URL` and
+`OPENAI_EMBEDDING_BASE_URL` at the host IP, bind Ollama beyond loopback, and
+allow both ports through Windows Firewall.
 
 ## Install
 
@@ -84,7 +90,7 @@ required for the systemd unit.
 On Windows, npm writes the shim into the prefix root, not a `bin` below it, so
 the prefix must be the bin directory itself: `--prefix "$env:USERPROFILE\.local\bin"`
 produces `%USERPROFILE%\.local\bin\agentmemory.cmd`. The first start downloads
-the pinned iii engine ZIP into `~/.agentmemory/bin`.
+the pinned iii engine ZIP into `%USERPROFILE%\.agentmemory\bin`.
 
 ```powershell
 npm install -g --prefix "$env:USERPROFILE\.local\bin" @agentmemory/agentmemory@latest
@@ -93,7 +99,7 @@ agentmemory init
 
 ## LLM provider
 
-Edit `~/.agentmemory/.env`:
+Edit `~/.agentmemory/.env` (`%USERPROFILE%\.agentmemory\.env` on Windows):
 
 ```env
 AGENTMEMORY_STATE_BACKEND=file
@@ -140,10 +146,13 @@ III_ENGINE_PORT=49135
 `AGENTMEMORY_URL` in the user environment overrides the file for clients that
 never read `~/.agentmemory/.env` (the omp extension, the OpenCode plugin).
 
-## Ollama and bge-m3 embeddings (Windows)
+## Ollama and bge-m3 embeddings
 
-Ollama is installed for multilingual embeddings only; chat stays on magpie.
-Verified with Ollama 0.40.22 on a CPU-only Windows 11 host.
+Ollama is installed for multilingual embeddings only; chat stays on magpie. The
+steps below are the Windows install, verified with Ollama 0.40.22 on a CPU-only
+Windows 11 host; on macOS/Linux install Ollama from its own package (`brew
+install ollama` or the install script), pull `bge-m3`, and reuse the `.env`
+block above unchanged.
 
 ### Install and autostart
 
@@ -154,14 +163,14 @@ logon. That is the supported shape; do not wrap it in a Windows service or a
 SYSTEM boot task, which adds nothing for a per-user tool and drops the
 interactive session.
 
-The CLI may not be on `PATH`. Call
-`"$env:LOCALAPPDATA\Programs\Ollama\ollama.exe"` or use the REST API. Set
+The CLI may not be on `PATH`. Call the per-user install location
+`"$env:LOCALAPPDATA\Programs\Ollama\ollama.exe"`, or use the REST API. Set
 `OLLAMA_HOST=127.0.0.1:11434` and `OLLAMA_KEEP_ALIVE=-1` as user variables, then
 restart the app once: the server binds loopback only and keeps `bge-m3`
 resident.
 
-Model pulls go to `registry.ollama.ai`, which needs the local proxy on this
-network. Keep `HTTP_PROXY` and `HTTPS_PROXY` as user variables with
+Model pulls go to `registry.ollama.ai`. On a network that requires a proxy, set
+`HTTP_PROXY` and `HTTPS_PROXY` as user variables with
 `NO_PROXY=127.0.0.1,localhost`; the tray app inherits them at logon.
 
 ```powershell
@@ -230,7 +239,8 @@ curl -s -H "Authorization: Bearer $(cat ~/.agentmemory/secret)" \
 ```
 
 `vectorDocuments` climbs to `bm25Documents` and `pendingVectorBackfill` reaches
-0. On the Windows host, use port `3112`.
+0. On the Windows host, use port `3112` and
+`Get-Content "$env:USERPROFILE\.agentmemory\secret"` for the secret.
 
 ## Wire agents
 
@@ -257,6 +267,7 @@ into the OpenCode config's `plugins/` and `commands/` directories. Resolve that
 directory with `${OPENCODE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode}`.
 Do not also list the file under the `plugins` config key.
 
+The commands below are POSIX shell; on Windows use the PowerShell equivalents.
 Install the 17 agentmemory skills for OpenCode, then copy them into OpenCode's
 native skills directory so OpenCode does not depend on the shared
 `~/.agents/skills` compatibility source:
@@ -302,7 +313,7 @@ No systemd. Register a logon task that runs the npm shim:
 ```powershell
 $exe = "$env:USERPROFILE\.local\bin\agentmemory.cmd"
 $log = "$env:USERPROFILE\.agentmemory\daemon.log"
-$a = New-ScheduledTaskAction -Execute pwsh.exe `
+$a = New-ScheduledTaskAction -Execute powershell.exe `
   -Argument "-NoLogo -NoProfile -WindowStyle Hidden -Command `"& '$exe' *> '$log'`""
 $t = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
 Register-ScheduledTask agentmemory -Action $a -Trigger $t -Force
@@ -310,7 +321,8 @@ Start-ScheduledTask agentmemory
 ```
 
 `Start-ScheduledTask` proves it now; after that the daemon returns at every
-logon. `agentmemory stop` stops the processes but leaves the task in place. A
+logon. `powershell.exe` is the built-in 5.1; use `pwsh.exe` when PowerShell 7 is
+installed. `agentmemory stop` stops the processes but leaves the task in place. A
 crash is not restarted unless the task adds `-RestartCount`/`-RestartInterval`
 through `New-ScheduledTaskSettingsSet`.
 
@@ -348,8 +360,9 @@ SyslogIdentifier=agentmemory
 WantedBy=default.target
 ```
 
-`AGENTMEMORY_WORKER_BIN_DIR` is only needed for the pinned local-worker fallback;
-drop it when the registry works.
+The `PATH` line lists the usual FHS directories; add your distro's bin paths
+when they differ. `AGENTMEMORY_WORKER_BIN_DIR` is only needed for the pinned
+local-worker fallback; drop it when the registry works.
 
 Enable it:
 
@@ -386,6 +399,7 @@ that was not tested.
 
 ## Backup
 
-Stop the service first, then copy the data directory and
-`~/.agentmemory/secret`. The file store flushes periodically, so a backup taken
-while running can omit recent writes.
+Stop the service first, then copy the data directory and the secret file beside
+`.env` (`~/.agentmemory/secret`, or `%USERPROFILE%\.agentmemory\secret` on
+Windows). The file store flushes periodically, so a backup taken while running
+can omit recent writes.
