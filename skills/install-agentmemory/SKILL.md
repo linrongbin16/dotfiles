@@ -54,6 +54,8 @@ skill's commands.
   on `127.0.0.1:11434`.
 - Target agents installed: `claude`, `codex`, `omp`, `opencode`.
 
+If **magpie** and **Ollama** is not installed or running, ask user to provide it.
+
 ## Install
 
 ```bash
