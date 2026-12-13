@@ -51,10 +51,16 @@ skill's commands.
 - **magpie** (required, chat): installed and running in the tray; it serves
   `http://127.0.0.1:3425/v1` and the `group/agentmemory` chat model.
 - **Ollama** (required, embeddings): installed with `bge-m3` pulled, listening
-  on `127.0.0.1:11434`.
+  on `127.0.0.1:11434`; `/v1/models` lists it as `bge-m3:latest`.
 - Target agents installed: `claude`, `codex`, `omp`, `opencode`.
 
-If **magpie** and **Ollama** is not installed or serves their URL, ask user to provide it.
+magpie must be running before installing agentmemory. `curl -s
+http://127.0.0.1:3425/v1/models` must list `group/agentmemory`.
+If magpie is not installed or running, ask user to provide it.
+
+Ollama must be running before installing agentmemory. `curl -s
+http://127.0.0.1:11434/v1/models` must list `bge-m3` (`bge-m3:latest`).
+If Ollama is not installed or running, ask user to provide it.
 
 In Windows WSL linux, since WSL linux can share localhost network with Windows host,
 user should install magpie and Ollama on Windows host, not WSL linux.
