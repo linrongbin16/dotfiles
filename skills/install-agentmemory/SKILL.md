@@ -59,7 +59,8 @@ http://127.0.0.1:3425/v1/models` must list `group/agentmemory`.
 If magpie is not installed or running, ask user to provide it.
 
 Ollama must be running before installing agentmemory. `curl -s
-http://127.0.0.1:11434/v1/models` must list `bge-m3` (`bge-m3:latest`).
+http://127.0.0.1:11434/v1/models` will list all installed models.
+If doesn't contain `bge-m3` (`bge-m3:latest`), then pull it.
 If Ollama is not installed or running, ask user to provide it.
 
 In Windows WSL linux, since WSL linux can share localhost network with Windows host,
