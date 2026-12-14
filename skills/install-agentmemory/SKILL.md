@@ -6,7 +6,7 @@ description: >-
   setting up shared persistent memory, migrating its embedding index, or
   registering the Windows logon task or Linux systemd user service.
 metadata:
-  version: "0.7"
+  version: "0.8"
 ---
 
 # Install agentmemory
@@ -95,7 +95,8 @@ is required for the systemd unit.
 On Windows, npm writes the shim into the prefix root, not a `bin` below it, so
 the prefix must be the bin directory itself: `--prefix "$env:USERPROFILE\.local\bin"`
 produces `%USERPROFILE%\.local\bin\agentmemory.cmd`. The first start downloads
-the pinned iii engine ZIP into `%USERPROFILE%\.agentmemory\bin`.
+the pinned iii engine ZIP and leaves `iii.exe` in
+`%USERPROFILE%\.agentmemory\bin`.
 
 ```powershell
 npm install -g --prefix "$env:USERPROFILE\.local\bin" @agentmemory/agentmemory@latest
@@ -187,11 +188,15 @@ The CLI may not be on `PATH`. Call the per-user install location
 `"$env:LOCALAPPDATA\Programs\Ollama\ollama.exe"`, or use the REST API. Set
 `OLLAMA_HOST=127.0.0.1:11434` and `OLLAMA_KEEP_ALIVE=-1` as user variables, then
 restart the app once: the server binds loopback only and keeps `bge-m3`
-resident.
+resident. `-1` keeps it loaded indefinitely: a bare number counts seconds (`1`
+unloads the model a second later) and `true` is not a duration, so the server
+silently falls back to the default five minutes. Check with
+`curl -s http://127.0.0.1:11434/api/ps` after an embedding call; a resident
+model lists `bge-m3` with `expires_at` years away.
 
 Model pulls go to `registry.ollama.ai`. On a network that requires a proxy, set
-`HTTP_PROXY` and `HTTPS_PROXY` as user variables with
-`NO_PROXY=127.0.0.1,localhost`; the tray app inherits them at logon.
+`HTTP_PROXY` and `HTTPS_PROXY` as user variables with `NO_PROXY=127.0.0.1`; the
+tray app inherits them at logon.
 
 ```powershell
 New-Item -ItemType Directory -Force "$env:USERPROFILE\.ollama\models"
@@ -277,9 +282,10 @@ On a Windows host every client must be pointed at 3112 explicitly: pipe
 `{"agentmemory_url":"http://127.0.0.1:3112"}` to
 `claude plugin configure agentmemory@agentmemory --values-stdin`, add
 `--env AGENTMEMORY_URL=http://127.0.0.1:3112` to the OpenCode `mcp add`, and
-export `AGENTMEMORY_URL` as a user environment variable for the Codex hooks.
-For omp, add `AGENTMEMORY_URL=http://127.0.0.1:3112` to
-`%USERPROFILE%\.omp\agent\.env`.
+export `AGENTMEMORY_URL` as a user environment variable for the Codex hooks and
+the omp extension, which otherwise defaults to `http://localhost:3111`;
+`%USERPROFILE%\.omp\agent\.env` carries the extension's
+`AGENTMEMORY_INJECT_CONTEXT=1` instead.
 
 OpenCode capture plugin: from a checkout of `rohitg00/agentmemory`, copy
 `plugin/opencode/agentmemory-capture.ts` and `plugin/opencode/commands/*.md`
@@ -333,11 +339,17 @@ No systemd. Register a logon task that runs the npm shim:
 ```powershell
 $exe = "$env:USERPROFILE\.local\bin\agentmemory.cmd"
 $log = "$env:USERPROFILE\.agentmemory\daemon.log"
-$a = New-ScheduledTaskAction -Execute powershell.exe `
+$sh = if (Test-Path "$env:ProgramFiles\PowerShell\7\pwsh.exe") {
+  "$env:ProgramFiles\PowerShell\7\pwsh.exe"
+} else { "powershell.exe" }
+$a = New-ScheduledTaskAction -Execute $sh `
   -Argument "-NoLogo -NoProfile -WindowStyle Hidden -Command `"& '$exe' *> '$log'`""
 $t = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
 $t.Delay = "PT3M"
-Register-ScheduledTask agentmemory -Action $a -Trigger $t -Force
+$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+  -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) `
+  -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+Register-ScheduledTask agentmemory -Action $a -Trigger $t -Settings $s -Force
 Start-ScheduledTask agentmemory
 ```
 
@@ -346,10 +358,10 @@ logon, three minutes after it. `New-ScheduledTaskTrigger -AtLogOn` has no
 `-Delay` parameter, so the snippet sets the logon trigger's `Delay` property to
 `PT3M`: the daemon starts after the desktop and the companion services have
 settled, instead of competing with them at logon. `powershell.exe` is the
-built-in 5.1; use `pwsh.exe` when PowerShell 7 is installed. `agentmemory stop`
-stops the processes but leaves the task in place. A crash is not restarted
-unless the task adds `-RestartCount`/`-RestartInterval` through
-`New-ScheduledTaskSettingsSet`.
+built-in 5.1; the snippet prefers `pwsh.exe` when PowerShell 7 is installed,
+which is how this task was registered. `agentmemory stop` stops the processes
+but leaves the task in place. The settings block gives a crashed daemon three
+restarts one minute apart; drop `-Settings` to register without one.
 
 To move the delay on a task that already exists:
 
