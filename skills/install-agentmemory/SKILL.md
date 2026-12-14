@@ -5,7 +5,7 @@ description: >-
   with a local file store and an OpenAI-compatible LLM provider. Use when
   setting up shared persistent memory, including the Linux systemd user service.
 metadata:
-  version: "0.3"
+  version: "0.4"
 ---
 
 # Install agentmemory
@@ -316,15 +316,33 @@ $log = "$env:USERPROFILE\.agentmemory\daemon.log"
 $a = New-ScheduledTaskAction -Execute powershell.exe `
   -Argument "-NoLogo -NoProfile -WindowStyle Hidden -Command `"& '$exe' *> '$log'`""
 $t = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+$t.Delay = "PT3M"
 Register-ScheduledTask agentmemory -Action $a -Trigger $t -Force
 Start-ScheduledTask agentmemory
 ```
 
 `Start-ScheduledTask` proves it now; after that the daemon returns at every
-logon. `powershell.exe` is the built-in 5.1; use `pwsh.exe` when PowerShell 7 is
-installed. `agentmemory stop` stops the processes but leaves the task in place. A
-crash is not restarted unless the task adds `-RestartCount`/`-RestartInterval`
-through `New-ScheduledTaskSettingsSet`.
+logon, three minutes after it. `New-ScheduledTaskTrigger -AtLogOn` has no
+`-Delay` parameter, so the snippet sets the logon trigger's `Delay` property to
+`PT3M`: the daemon starts after the desktop and the companion services have
+settled, instead of competing with them at logon. `powershell.exe` is the
+built-in 5.1; use `pwsh.exe` when PowerShell 7 is installed. `agentmemory stop`
+stops the processes but leaves the task in place. A crash is not restarted
+unless the task adds `-RestartCount`/`-RestartInterval` through
+`New-ScheduledTaskSettingsSet`.
+
+To move the delay on a task that already exists:
+
+```powershell
+$t = (Get-ScheduledTask agentmemory).Triggers[0]
+$t.Delay = "PT3M"
+Set-ScheduledTask agentmemory -Trigger $t
+```
+
+Editing the trigger leaves a running daemon alone; the new delay applies at the
+next logon. Confirm the stored value with
+`(Get-ScheduledTask agentmemory).Triggers[0].Delay` (`PT3M`) or
+`schtasks /query /tn agentmemory /xml` (`<Delay>PT3M</Delay>`).
 
 ## Linux systemd user service
 
