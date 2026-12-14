@@ -3,9 +3,10 @@ name: install-agentmemory
 description: >-
   Install agentmemory and wire it into Claude Code, Codex, omp, and OpenCode
   with a local file store and an OpenAI-compatible LLM provider. Use when
-  setting up shared persistent memory, including the Linux systemd user service.
+  setting up shared persistent memory, migrating its embedding index, or
+  registering the Windows logon task or Linux systemd user service.
 metadata:
-  version: "0.4"
+  version: "0.8"
 ---
 
 # Install agentmemory
@@ -22,9 +23,10 @@ same daemon, data directory, and secret.
 A native Windows host uses one port above that — `3112` REST, `3114` viewer,
 `49135` engine — so it can coexist with a WSL2 daemon still on
 `3111`/`3113`/`49134`. `III_REST_PORT=3112` derives the other two; set all
-three explicitly when both instances must keep running. Every client on the
-Windows side needs `AGENTMEMORY_URL=http://127.0.0.1:3112` (user environment
-variable) because the CLI, plugins, and hooks all default to 3111.
+three explicitly when both instances must keep running. Clients that must
+reach the Windows instance need `AGENTMEMORY_URL=http://127.0.0.1:3112`;
+Wire agents shows where each client keeps it. Commands in this document use
+the default ports; on a native Windows host substitute 3112/3114/49135.
 
 State backends are `file` (default) and `redis`. The file store lives at
 `<data-dir>/state_store.db`, a directory of scope `.bin` files.
@@ -36,38 +38,41 @@ on every start:
 CI=1 agentmemory --data-dir "$HOME/.agentmemory/data"
 ```
 
-Two companion services must already be running. **magpie** on
-`127.0.0.1:3425` serves the chat model `group/agentmemory`;
-**Ollama** on `127.0.0.1:11434` serves the `bge-m3` embeddings. The daemon
-has no LLM of its own: without magpie it cannot summarize or extract
-relations, and without Ollama it cannot embed. Neither is installed by this
-skill's commands.
-
 ## Prerequisites
 
 - Node.js 20+ (the package declares `>=20`), npm/npx, and `curl`, `sh`, `tar`,
   `jq` on POSIX.
-- Ports `3111`, `3113`, `49134` free. A native Windows host uses
-  `3112`, `3114`, `49135` instead, so a WSL2 daemon can keep the defaults.
-- **magpie** (required, chat): installed and running (tray app on Windows); it serves
-  `http://127.0.0.1:3425/v1` and the `group/agentmemory` chat model.
-- **Ollama** (required, embeddings): installed with `bge-m3` pulled, listening
-  on `127.0.0.1:11434`; `/v1/models` lists it as `bge-m3:latest`.
+- Ports `3111`, `3113`, `49134` free (a native Windows host uses `3112`,
+  `3114`, `49135`).
+- **magpie** (chat) on `127.0.0.1:3425`, serving `group/agentmemory`.
+- **Ollama** (embeddings) on `127.0.0.1:11434` with `bge-m3` pulled.
 - Target agents installed: `claude`, `codex`, `omp`, `opencode`.
 
-magpie must be running before installing agentmemory. `curl -s
-http://127.0.0.1:3425/v1/models` must list `group/agentmemory`.
-If magpie is not installed or running, ask user to provide it.
+The daemon has no LLM of its own: without magpie it cannot summarize or
+extract relations, and without Ollama it cannot embed. Neither is installed by
+this skill's commands, so both must run before installation.
 
-Ollama must be running before installing agentmemory. `curl -s
-http://127.0.0.1:11434/v1/models` will list all installed models.
-If doesn't contain `bge-m3` (`bge-m3:latest`), then pull it.
-If Ollama is not installed or running, ask user to provide it.
+Verify magpie before continuing; start the daemon only after this probe
+succeeds:
+
+```bash
+curl -s http://127.0.0.1:3425/v1/models   # lists group/agentmemory
+```
+
+If the probe fails or magpie is absent, stop and ask the user to provide it.
+
+Verify Ollama the same way:
+
+```bash
+curl -s http://127.0.0.1:11434/v1/models  # lists bge-m3:latest
+```
+
+Pull `bge-m3` when missing; stop and ask the user when Ollama is absent.
 
 On a Windows host with WSL2, install magpie and Ollama on Windows, not in the
 distro. `127.0.0.1` reaches them from the distro only in mirrored networking
 mode (`[wsl2]` `networkingMode=mirrored` in `%USERPROFILE%\.wslconfig`); the
-`curl` probes below are the check. In the default NAT mode the Windows loopback
+`curl` probes above are the check. In the default NAT mode the Windows loopback
 is not visible from the distro: point `OPENAI_BASE_URL` and
 `OPENAI_EMBEDDING_BASE_URL` at the host IP, bind Ollama beyond loopback, and
 allow both ports through Windows Firewall.
@@ -84,22 +89,25 @@ relying on the current npm global prefix. On macOS/Linux npm links the binary
 to `$HOME/.local/bin/agentmemory`; ensure that directory is on `PATH` (the
 systemd unit expects it there).
 
-`init` writes `~/.agentmemory/.env` only when absent. The global install is
-required for the systemd unit.
+`init` writes `~/.agentmemory/.env` only when absent. The non-`npx` install
+is required for the systemd unit.
 
 On Windows, npm writes the shim into the prefix root, not a `bin` below it, so
 the prefix must be the bin directory itself: `--prefix "$env:USERPROFILE\.local\bin"`
 produces `%USERPROFILE%\.local\bin\agentmemory.cmd`. The first start downloads
-the pinned iii engine ZIP into `%USERPROFILE%\.agentmemory\bin`.
+the pinned iii engine ZIP and leaves `iii.exe` in
+`%USERPROFILE%\.agentmemory\bin`.
 
 ```powershell
 npm install -g --prefix "$env:USERPROFILE\.local\bin" @agentmemory/agentmemory@latest
 agentmemory init
 ```
 
-## LLM provider
+## Daemon `.env`
 
-Edit `~/.agentmemory/.env` (`%USERPROFILE%\.agentmemory\.env` on Windows):
+Edit `~/.agentmemory/.env` (`%USERPROFILE%\.agentmemory\.env` on Windows)
+after `agentmemory init` and before the first daemon start; restart the daemon
+after every later edit:
 
 ```env
 AGENTMEMORY_STATE_BACKEND=file
@@ -119,31 +127,35 @@ AGENTMEMORY_INJECT_CONTEXT=true
 GRAPH_EXTRACTION_ENABLED=true
 ```
 
-The five embedding keys are fixed: Ollama with `bge-m3` at 1024 dimensions is
-the only embedding path. The Ollama section below covers installing it.
+The embedding keys are fixed: Ollama with `bge-m3` at 1024 dimensions is the
+only embedding path; the Ollama section covers installing it.
 
-The three chat keys are fixed too: magpie at `127.0.0.1:3425` serves
-`group/agentmemory` and does not check the API key, so `OPENAI_API_KEY=magpie`.
+The chat endpoint is fixed too: magpie at `127.0.0.1:3425` serves
+`group/agentmemory`, so `OPENAI_API_KEY=magpie` is a placeholder it never
+checks.
 
-- magpie must be running before the daemon starts. `curl -s
-http://127.0.0.1:3425/v1/models` must list `group/agentmemory`.
-- A provider enables LLM-backed summaries.
+- `AGENTMEMORY_LLM_PROVIDER=openai` turns on LLM-backed summaries and relation
+  extraction; without it the daemon only captures observations. Compression
+  also needs `AGENTMEMORY_AUTO_COMPRESS=true`, set above.
 - `GRAPH_EXTRACTION_ENABLED=true` adds LLM relation extraction at session end
   (one call per session, input proportional to its observations). A fresh store
   still reports `graph-index needs-migration`; run
   `agentmemory graph-index migrate --allow-legacy-scan` once, otherwise the
   graph recall stream stays off.
-- `AGENTMEMORY_INJECT_CONTEXT` enables context injection through the host
-  hooks. Hooks read their own process environment, not this file, so also set
-  it where each host starts: `true` for the Claude Code and Codex hooks (Claude
-  Code `settings.json` `env`, or a user environment variable), and `1` for the
-  omp and Pi extensions, which accept only `1`. One value cannot serve both:
-  a global `1` disables the `true`-only Codex hooks, and a global `true` leaves
-  omp/Pi file enrichment off (their recall still runs). OpenCode injects
-  unconditionally; set it in `mcp.servers.agentmemory.environment` only to pass
-  it to the MCP process.
+- `AGENTMEMORY_INJECT_CONTEXT=true` in this file opts Claude-style hooks into
+  context injection. Hosts that read only their own process environment need
+  it there as well: `true` for the Claude Code and Codex hooks (Claude Code
+  `settings.json` `env`, or a user environment variable); `1` for the omp
+  extension's file enrichment in omp's active agent `.env`
+  (`~/.omp/agent/.env`; a named profile uses
+  `~/.omp/profiles/<name>/agent/.env`), which omp loads into the extension's
+  process environment at startup (a shell-exported value still wins). Pi
+  accepts only `1` too. A single global value cannot serve both: `1` disables
+  the `true`-only Codex hooks, and `true` leaves omp/Pi enrichment off (their
+  recall still runs). OpenCode injects unconditionally; set it in
+  `mcp.servers.agentmemory.environment` only to pass it to the MCP process.
 
-On a Windows host add the data directory and the offset ports:
+On a native Windows host add the data directory and the offset ports:
 
 ```env
 AGENTMEMORY_DATA_DIR=C:/Users/<you>/.agentmemory/data
@@ -153,18 +165,17 @@ III_VIEWER_PORT=3114
 III_ENGINE_PORT=49135
 ```
 
-`AGENTMEMORY_URL` in the user environment overrides the file for clients that
-never read `~/.agentmemory/.env` (the omp extension, the OpenCode plugin).
+Clients that never read this file keep `AGENTMEMORY_URL` in their own
+configuration; Wire agents lists where.
 
 ## Ollama and bge-m3 embeddings
 
 Ollama is installed for multilingual embeddings only; chat stays on magpie. The
-steps below are the Windows install, verified with Ollama 0.40.22 on a CPU-only
-Windows 11 host; on macOS/Linux install Ollama from its own package (`brew
-install ollama` or the install script), pull `bge-m3`, and reuse the `.env`
-block above unchanged.
+Windows steps below were verified with Ollama 0.40.22 on a CPU-only Windows 11
+host; on macOS/Linux install Ollama from its own package (`brew install ollama`
+or the install script), pull `bge-m3`, and reuse the `.env` block unchanged.
 
-### Install and autostart
+### Windows install and autostart
 
 Install Ollama for Windows and launch it once from the Start menu. The app
 (`ollama app.exe`) runs in the tray, starts `ollama.exe serve` as its child on
@@ -177,11 +188,15 @@ The CLI may not be on `PATH`. Call the per-user install location
 `"$env:LOCALAPPDATA\Programs\Ollama\ollama.exe"`, or use the REST API. Set
 `OLLAMA_HOST=127.0.0.1:11434` and `OLLAMA_KEEP_ALIVE=-1` as user variables, then
 restart the app once: the server binds loopback only and keeps `bge-m3`
-resident.
+resident. `-1` keeps it loaded indefinitely: a bare number counts seconds (`1`
+unloads the model a second later) and `true` is not a duration, so the server
+silently falls back to the default five minutes. Check with
+`curl -s http://127.0.0.1:11434/api/ps` after an embedding call; a resident
+model lists `bge-m3` with `expires_at` years away.
 
 Model pulls go to `registry.ollama.ai`. On a network that requires a proxy, set
-`HTTP_PROXY` and `HTTPS_PROXY` as user variables with
-`NO_PROXY=127.0.0.1,localhost`; the tray app inherits them at logon.
+`HTTP_PROXY` and `HTTPS_PROXY` as user variables with `NO_PROXY=127.0.0.1`; the
+tray app inherits them at logon.
 
 ```powershell
 New-Item -ItemType Directory -Force "$env:USERPROFILE\.ollama\models"
@@ -194,8 +209,7 @@ models directory the daemon log warns `models path not accessible`.
 ### Point agentmemory at it
 
 The `.env` block above sets `EMBEDDING_PROVIDER=openai` against
-`http://127.0.0.1:11434/v1` with `bge-m3` at 1024 dimensions. Write it after
-`agentmemory init` and before the first daemon start.
+`http://127.0.0.1:11434/v1` with `bge-m3` at 1024 dimensions.
 
 `OPENAI_EMBEDDING_BASE_URL` is explicit on purpose: without it embeddings fall
 back to `OPENAI_BASE_URL`, and magpie answers `no embedding model`.
@@ -213,7 +227,7 @@ curl -s http://127.0.0.1:11434/v1/embeddings \
 Expect `1024`. Start the daemon, then verify:
 
 ```bash
-curl -fsS http://127.0.0.1:3112/agentmemory/livez
+curl -fsS http://127.0.0.1:3111/agentmemory/livez
 agentmemory status
 ```
 
@@ -249,8 +263,8 @@ curl -s -H "Authorization: Bearer $(cat ~/.agentmemory/secret)" \
 ```
 
 `vectorDocuments` climbs to `bm25Documents` and `pendingVectorBackfill` reaches
-0. On the Windows host, use port `3112` and
-`Get-Content "$env:USERPROFILE\.agentmemory\secret"` for the secret.
+0. On Windows, read the secret with
+`Get-Content "$env:USERPROFILE\.agentmemory\secret"`.
 
 ## Wire agents
 
@@ -268,8 +282,10 @@ On a Windows host every client must be pointed at 3112 explicitly: pipe
 `{"agentmemory_url":"http://127.0.0.1:3112"}` to
 `claude plugin configure agentmemory@agentmemory --values-stdin`, add
 `--env AGENTMEMORY_URL=http://127.0.0.1:3112` to the OpenCode `mcp add`, and
-export `AGENTMEMORY_URL` as a user environment variable for the omp extension
-and the Codex hooks.
+export `AGENTMEMORY_URL` as a user environment variable for the Codex hooks and
+the omp extension, which otherwise defaults to `http://localhost:3111`;
+`%USERPROFILE%\.omp\agent\.env` carries the extension's
+`AGENTMEMORY_INJECT_CONTEXT=1` instead.
 
 OpenCode capture plugin: from a checkout of `rohitg00/agentmemory`, copy
 `plugin/opencode/agentmemory-capture.ts` and `plugin/opencode/commands/*.md`
@@ -277,10 +293,10 @@ into the OpenCode config's `plugins/` and `commands/` directories. Resolve that
 directory with `${OPENCODE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode}`.
 Do not also list the file under the `plugins` config key.
 
-The commands below are POSIX shell; on Windows use the PowerShell equivalents.
 Install the 17 agentmemory skills for OpenCode, then copy them into OpenCode's
 native skills directory so OpenCode does not depend on the shared
-`~/.agents/skills` compatibility source:
+`~/.agents/skills` compatibility source. These commands are POSIX shell; on
+Windows use the PowerShell equivalents:
 
 ```bash
 npx -y skills@latest add rohitg00/agentmemory -g -a opencode -y --copy
@@ -323,11 +339,17 @@ No systemd. Register a logon task that runs the npm shim:
 ```powershell
 $exe = "$env:USERPROFILE\.local\bin\agentmemory.cmd"
 $log = "$env:USERPROFILE\.agentmemory\daemon.log"
-$a = New-ScheduledTaskAction -Execute powershell.exe `
+$sh = if (Test-Path "$env:ProgramFiles\PowerShell\7\pwsh.exe") {
+  "$env:ProgramFiles\PowerShell\7\pwsh.exe"
+} else { "powershell.exe" }
+$a = New-ScheduledTaskAction -Execute $sh `
   -Argument "-NoLogo -NoProfile -WindowStyle Hidden -Command `"& '$exe' *> '$log'`""
 $t = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
 $t.Delay = "PT3M"
-Register-ScheduledTask agentmemory -Action $a -Trigger $t -Force
+$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+  -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) `
+  -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+Register-ScheduledTask agentmemory -Action $a -Trigger $t -Settings $s -Force
 Start-ScheduledTask agentmemory
 ```
 
@@ -336,10 +358,10 @@ logon, three minutes after it. `New-ScheduledTaskTrigger -AtLogOn` has no
 `-Delay` parameter, so the snippet sets the logon trigger's `Delay` property to
 `PT3M`: the daemon starts after the desktop and the companion services have
 settled, instead of competing with them at logon. `powershell.exe` is the
-built-in 5.1; use `pwsh.exe` when PowerShell 7 is installed. `agentmemory stop`
-stops the processes but leaves the task in place. A crash is not restarted
-unless the task adds `-RestartCount`/`-RestartInterval` through
-`New-ScheduledTaskSettingsSet`.
+built-in 5.1; the snippet prefers `pwsh.exe` when PowerShell 7 is installed,
+which is how this task was registered. `agentmemory stop` stops the processes
+but leaves the task in place. The settings block gives a crashed daemon three
+restarts one minute apart; drop `-Settings` to register without one.
 
 To move the delay on a task that already exists:
 
@@ -349,10 +371,8 @@ $t.Delay = "PT3M"
 Set-ScheduledTask agentmemory -Trigger $t
 ```
 
-Editing the trigger leaves a running daemon alone; the new delay applies at the
-next logon. Confirm the stored value with
-`(Get-ScheduledTask agentmemory).Triggers[0].Delay` (`PT3M`) or
-`schtasks /query /tn agentmemory /xml` (`<Delay>PT3M</Delay>`).
+The new delay applies at the next logon and leaves a running daemon alone;
+`(Get-ScheduledTask agentmemory).Triggers[0].Delay` returns `PT3M`.
 
 ## Linux systemd user service
 
@@ -402,9 +422,9 @@ loginctl enable-linger "$USER"       # only if Linger=no; needed for boot start
 
 Expect `active (exited)`; use `curl -fsS http://127.0.0.1:3111/agentmemory/livez`
 for actual health. Manage with `systemctl --user {status,start,stop,restart}
-agentmemory.service` and `journalctl --user -u agentmemory.service -f`. Do
-**not** use `agentmemory stop` while the service is active; it desynchronizes
-systemd.
+agentmemory.service` and `journalctl --user -u agentmemory.service -f`. While
+the service is active, stop it with `systemctl --user stop`: `agentmemory stop`
+desynchronizes systemd.
 
 WSL caveat: this starts when the WSL distro starts. Windows booting does not
 launch WSL by itself; a Windows-side Task Scheduler task would be required, and
@@ -422,12 +442,12 @@ that was not tested.
 | Codex captures nothing                               | Trust the agentmemory hooks in `/hooks`.                                                                                                                                                                                                                                                                                                                                                               |
 | Duplicate tools/capture                              | Remove either the plugin or the `connect`-written MCP entry, not both.                                                                                                                                                                                                                                                                                                                                 |
 | Embedding calls fail with `no embedding model`       | `OPENAI_EMBEDDING_BASE_URL` is unset, so embeddings went to `OPENAI_BASE_URL`, which serves chat only.                                                                                                                                                                                                                                                                                                 |
-| Embedding switch leaves the daemon refusing to start | Persisted vectors were written at another dimension (e.g. `local`, 384). Add `AGENTMEMORY_DROP_STALE_INDEX=true` and `AGENTMEMORY_VECTOR_BACKFILL=all`, start, restart once per 500-document batch until `vectorBackfillState` is `idle`, then remove the drop flag. |
+| Embedding switch leaves the daemon refusing to start | Persisted vectors have another dimension (e.g. `local`, 384); follow the migration steps under Point agentmemory at it. |
 | `ollama pull` stalls or times out                    | Pulls go through `HTTP_PROXY`. Set it as a user variable, restart the tray app, then retry.                                                                                                                                                                                                                                                                                                            |
 
 ## Backup
 
-Stop the service first, then copy the data directory and the secret file beside
-`.env` (`~/.agentmemory/secret`, or `%USERPROFILE%\.agentmemory\secret` on
-Windows). The file store flushes periodically, so a backup taken while running
-can omit recent writes.
+Stop the daemon first (the platform section covers how), then copy the data
+directory and the secret beside `.env` (`~/.agentmemory/secret`, or
+`%USERPROFILE%\.agentmemory\secret` on Windows). The file store flushes
+periodically, so a live backup can omit recent writes.
