@@ -115,6 +115,7 @@ OPENAI_EMBEDDING_API_KEY=ollama
 OPENAI_EMBEDDING_MODEL=bge-m3
 OPENAI_EMBEDDING_DIMENSIONS=1024
 AGENTMEMORY_AUTO_COMPRESS=true
+AGENTMEMORY_INJECT_CONTEXT=true
 GRAPH_EXTRACTION_ENABLED=true
 ```
 
@@ -132,6 +133,15 @@ http://127.0.0.1:3425/v1/models` must list `group/agentmemory`.
   still reports `graph-index needs-migration`; run
   `agentmemory graph-index migrate --allow-legacy-scan` once, otherwise the
   graph recall stream stays off.
+- `AGENTMEMORY_INJECT_CONTEXT` enables context injection through the host
+  hooks. Hooks read their own process environment, not this file, so also set
+  it where each host starts: `true` for the Claude Code and Codex hooks (Claude
+  Code `settings.json` `env`, or a user environment variable), and `1` for the
+  omp and Pi extensions, which accept only `1`. One value cannot serve both:
+  a global `1` disables the `true`-only Codex hooks, and a global `true` leaves
+  omp/Pi file enrichment off (their recall still runs). OpenCode injects
+  unconditionally; set it in `mcp.servers.agentmemory.environment` only to pass
+  it to the MCP process.
 
 On a Windows host add the data directory and the offset ports:
 
