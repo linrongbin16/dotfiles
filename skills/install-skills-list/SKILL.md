@@ -14,17 +14,22 @@ metadata:
 
 - [technical-docs-writing](https://gist.github.com/h4x3rotab/5a08422abad6093359da2c696a97a265#file-skill-md) — 建 `technical-docs-writing/` 目录，放入该 gist 的 SKILL.md
 - [writing-for-agents](https://github.com/mattpocock/skills/tree/main/skills/productivity/writing-for-agents)
-- [asd-ste100-skill](https://github.com/danyuchn/asd-ste100-skill) — 整仓即一个 skill
+- [asd-ste100-skill](https://github.com/danyuchn/asd-ste100-skill) - 整仓即一个 skill
 
 ## Terminal & TUI
 
-- [tui-master](https://github.com/josiahsiegel/claude-plugin-marketplace/tree/main/plugins/tui-master/) — 插件，装 `skills/` 下全部子 skills
+- [tui-master](https://github.com/josiahsiegel/claude-plugin-marketplace/tree/main/plugins/tui-master/) - 插件，装 `skills/` 下全部子 skills
 - [terminal-concepts](https://github.com/shepherdjerred/monorepo/tree/main/packages/dotfiles/dot_agents/skills/terminal-concepts)
 - [terminal-codes](https://github.com/jachin/run-pty-zig/tree/main/.opencode/skills/terminal-codes)
 - [terminal-emulation](https://github.com/totallyGreg/claude-mp/tree/main/plugins/terminal-guru/skills/terminal-emulation)
 - [tmux-dev](https://github.com/totallyGreg/claude-mp/tree/main/plugins/terminal-guru/skills/tmux-dev)
 - [tui-debug](https://github.com/ShortArrow/skills/tree/main/skills/tui-debug)
 - [tui-qa](https://github.com/dagger/dagger/tree/main/skills/tui-qa)
+
+## Front Design & UI/UX
+
+- [frontend-design](https://github.com/anthropics/skills/tree/main/skills/frontend-design)
+- [qiaomu-design](https://github.com/joeseesun/qiaomu-design) - 整仓即一个 skill
 
 ## JavaScript Engine & Runtime
 
@@ -33,7 +38,7 @@ metadata:
 ## Rust
 
 - [rust-async-patterns](https://github.com/wshobson/agents/tree/main/plugins/systems-programming/skills/rust-async-patterns/)
-- [BeautifulRust](https://github.com/morganlinton/BeautifulRust) — 插件，装 `skills/` 下全部子 skills
+- [BeautifulRust](https://github.com/morganlinton/BeautifulRust) - 插件，装 `skills/` 下全部子 skills
 
 ## Programming & Development
 
