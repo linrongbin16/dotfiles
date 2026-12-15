@@ -293,23 +293,17 @@ into the OpenCode config's `plugins/` and `commands/` directories. Resolve that
 directory with `${OPENCODE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode}`.
 Do not also list the file under the `plugins` config key.
 
-Install the 17 agentmemory skills for OpenCode, then copy them into OpenCode's
-native skills directory so OpenCode does not depend on the shared
-`~/.agents/skills` compatibility source. These commands are POSIX shell; on
-Windows use the PowerShell equivalents:
+Install the 17 agentmemory skills once into the shared `~/.agents/skills`
+directory. Codex, OpenCode, and omp all read skills from there; do not copy them
+into OpenCode's native `~/.config/opencode/skills` directory. These commands are
+POSIX shell; on Windows use the PowerShell equivalents:
 
 ```bash
-npx -y skills@latest add rohitg00/agentmemory -g -a opencode -y --copy
-
-OPENCODE_DIR="${OPENCODE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode}"
-mkdir -p "$OPENCODE_DIR/skills"
-cp -R ~/.agents/skills/agentmemory-* ~/.agents/skills/commit-* \
-  ~/.agents/skills/{forget,handoff,lesson,memory-discipline,recall,recap,remember,session-history,write-agentmemory-skill} \
-  "$OPENCODE_DIR/skills/"
+npx -y skills@latest add rohitg00/agentmemory -g -a codex -a opencode -y --copy
 ```
 
-`skills remove` also deleted the native copies in testing; remove the
-shared directories manually if you want to avoid a second set for Codex.
+`-a codex -a opencode` installs to `~/.agents/skills/<name>` for both agents, and
+one copy serves Codex, OpenCode, and omp.
 
 Do not use `agentmemory connect opencode`: it writes the older
 `mcp.agentmemory` shape. OpenCode 2.x uses `mcp.servers`.
