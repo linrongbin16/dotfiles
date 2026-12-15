@@ -630,13 +630,12 @@ function AddProfileSource([string]$path, [string]$line, [string]$newLine = "`r`n
 }
 
 # Per-skill routing: a skill directory omitted here is skipped, not guessed at.
-$script:SkillAgents = @{
-  'install-agentmemory'        = @('codex', 'claude', 'omp', 'opencode')
-  'install-agents-md'          = @('codex', 'claude', 'omp', 'opencode')
-  'install-context7'           = @('codex', 'claude', 'omp', 'opencode')
-  'install-mcp-memory-service' = @('codex', 'claude', 'omp', 'opencode')
-  'install-skills-list'        = @('codex', 'claude', 'omp', 'opencode')
-}
+# Claude Code reads only `~/.claude/skills`; Codex, OpenCode, and omp share
+# `~/.agents/skills`, so every install-* skill goes to both directories.
+$script:SkillDirs = @(
+  '.claude\skills'
+  '.agents\skills'
+)
 
 # Install claude/codex/omp/opencode and pnpm.
 function Harness()
@@ -737,8 +736,8 @@ function Harness()
   AddUserPathEntry -dir $localBin
 }
 
-# Link each skill into every agent that should get it. Junctions avoid needing
-# admin rights; whatever is already at the target is removed first.
+# Link each skill into `$script:SkillDirs`. Junctions avoid needing admin
+# rights; whatever is already at the target is removed first.
 function Skills()
 {
   $sourceDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'skills'
@@ -751,16 +750,9 @@ function Skills()
 
   foreach ($skill in (Get-ChildItem -LiteralPath $sourceDir -Directory | Sort-Object -Property Name))
   {
-    if (-not $script:SkillAgents.ContainsKey($skill.Name))
+    foreach ($targetDir in $script:SkillDirs)
     {
-      # The routing table is exhaustive, so report instead of skipping quietly.
-      Warn "'$($skill.Name)' is not assigned to any agent, skipped"
-      continue
-    }
-
-    foreach ($agent in $script:SkillAgents[$skill.Name])
-    {
-      $targetDir = SkillsDir -agent $agent
+      $targetDir = Join-Path $env:USERPROFILE $targetDir
       New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
 
       $target = Join-Path $targetDir $skill.Name
@@ -817,66 +809,6 @@ function RemoveItemNoFollow()
   } catch
   {
     Remove-Item -LiteralPath $path -Force
-  }
-}
-
-# omp's agent directory: `~/.omp/agent`, unless `PI_CODING_AGENT_DIR` replaces
-# it or `PI_CONFIG_DIR` renames the `.omp` root.
-function OmpHome()
-{
-  if ($env:PI_CODING_AGENT_DIR)
-  {
-    return $env:PI_CODING_AGENT_DIR
-  }
-  $configDir = if ($env:PI_CONFIG_DIR)
-  { $env:PI_CONFIG_DIR 
-  } else
-  { '.omp' 
-  }
-  return Join-Path (Join-Path $env:USERPROFILE $configDir) 'agent'
-}
-
-# opencode's global config directory: `~/.config/opencode` on every platform,
-# unless `OPENCODE_CONFIG_DIR` replaces it or `XDG_CONFIG_HOME` moves `.config`.
-function OpenCodeHome()
-{
-  if ($env:OPENCODE_CONFIG_DIR)
-  {
-    return $env:OPENCODE_CONFIG_DIR
-  }
-  $configRoot = if ($env:XDG_CONFIG_HOME)
-  { $env:XDG_CONFIG_HOME
-  } else
-  { Join-Path $env:USERPROFILE '.config'
-  }
-  return Join-Path $configRoot 'opencode'
-}
-
-# Directory each agent reads its skills from; omp and opencode have overrides.
-#
-# `$env:USERPROFILE` rather than `$HOME`: pwsh derives `$HOME` from an inherited
-# `HOME` (git-bash, some CI images), which would point at the wrong profile.
-function SkillsDir()
-{
-  param([string] $agent)
-
-  switch ($agent)
-  {
-    'omp'
-    { return Join-Path (OmpHome) 'skills' 
-    }
-    'opencode'
-    { return Join-Path (OpenCodeHome) 'skills'
-    }
-    'codex'
-    { return Join-Path $env:USERPROFILE '.codex\skills' 
-    }
-    'claude'
-    { return Join-Path $env:USERPROFILE '.claude\skills' 
-    }
-    default
-    { throw "unknown agent '$agent'" 
-    }
   }
 }
 
