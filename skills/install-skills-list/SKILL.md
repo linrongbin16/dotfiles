@@ -21,7 +21,7 @@ metadata:
 
 - [tui-master](https://github.com/josiahsiegel/claude-plugin-marketplace/tree/main/plugins/tui-master/) - 插件，装 `skills/` 下全部子 skills
 - [terminal-concepts](https://github.com/shepherdjerred/monorepo/tree/main/packages/dotfiles/dot_agents/skills/terminal-concepts)
-- [terminal-codes](https://github.com/jachin/run-pty-zig/tree/main/.opencode/skills/terminal-codes)
+- [terminal-codes](https://github.com/jachin/run-pty-zig/tree/main/.opencode/skills/terminal-codes) - 为 SKILL.md 添加 YAML formatter
 - [terminal-emulation](https://github.com/totallyGreg/claude-mp/tree/main/plugins/terminal-guru/skills/terminal-emulation)
 - [tmux-dev](https://github.com/totallyGreg/claude-mp/tree/main/plugins/terminal-guru/skills/tmux-dev)
 - [tui-debug](https://github.com/ShortArrow/skills/tree/main/skills/tui-debug)
