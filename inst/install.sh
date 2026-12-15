@@ -104,15 +104,9 @@ rust_deps() {
   install "bob use stable </dev/null | cat" "nvim"
 }
 
-# Directory each agent reads its skills from.
-_skills_dir() {
-  local home
-  home="$(agent_home "$1")" || return 1
-  printf '%s/skills' "$home"
-}
-
-# Link each skill into every agent's skill directory: agents read this checkout
-# directly, so edits apply without reinstalling and copies never go stale.
+# Link each install-* skill into the claude-only directory and the shared
+# agents directory: agents read this checkout directly, so edits apply without
+# reinstalling and copies never go stale.
 _skills() {
   local source_dir="$DOTFILES_HOME/skills"
 
@@ -121,14 +115,18 @@ _skills() {
     return 0
   fi
 
-  local skill name agent target_dir target
+  local skill name target_dir target
   while IFS= read -r skill <&4; do
     # `find` prints nothing for an empty directory; skip the blank line.
     [ -n "$skill" ] || continue
 
     name="$(basename "$skill")"
-    for agent in codex claude omp opencode; do
-      target_dir="$(_skills_dir "$agent")"
+    case "$name" in
+    install-*) ;;
+    *) continue ;;
+    esac
+
+    for target_dir in "$HOME/.claude/skills" "$HOME/.agents/skills"; do
       target="$target_dir/$name"
       mkdir -p "$target_dir"
 
