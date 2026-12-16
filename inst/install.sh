@@ -144,7 +144,7 @@ $(find "$source_dir" -mindepth 1 -maxdepth 1 -type d)
 EOF
 }
 
-# Install claude/codex/omp/opencode CLIs
+# Install claude/codex/omp/opencode/dsh CLIs
 _harness() {
   export PATH="$HOME/.local/bin:$PATH"
   install "npm install -g --prefix \"$HOME/.local\" pnpm" "pnpm"
@@ -152,10 +152,12 @@ _harness() {
   install "curl -fsSL https://chatgpt.com/codex/install.sh | sh" "codex"
   install "curl -fsSL https://omp.sh/install | sh" "omp"
   install "npm install -g --prefix \"$HOME/.local\" @opencode/cli@latest" "opencode"
+  install "npm install -g --prefix \"$HOME/.local\" @deepseek-ai/dsh@latest" "dsh"
+  install "npm install -g --prefix \"$HOME/.local\" @deepseek-harness-tui/dsh-tui" "dsh-tui"
 }
 
 ai_deps() {
-  # install claude/codex/omp/opencode
+  # install claude/codex/omp/opencode/dsh
   _harness
 
   # install ./skills
@@ -193,15 +195,17 @@ ghostty_configs() {
 }
 
 # Home of each agent (`~/.codex`, `~/.claude`, `~/.omp/agent`,
-# `~/.config/opencode`): its skills and instruction file. omp honours
+# `~/.config/opencode`, `~/.dsh`): its skills and instruction file. omp honours
 # `PI_CODING_AGENT_DIR` (replaces the directory) and `PI_CONFIG_DIR` (renames the
-# `.omp` root); opencode honours `OPENCODE_CONFIG_DIR` and `XDG_CONFIG_HOME`.
+# `.omp` root); opencode honours `OPENCODE_CONFIG_DIR` and `XDG_CONFIG_HOME`;
+# dsh honours `DSH_HOME`.
 agent_home() {
   case "$1" in
   codex) printf '%s' "$HOME/.codex" ;;
   claude) printf '%s' "$HOME/.claude" ;;
   omp) printf '%s' "${PI_CODING_AGENT_DIR:-$HOME/${PI_CONFIG_DIR:-.omp}/agent}" ;;
   opencode) printf '%s' "${OPENCODE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode}" ;;
+  dsh) printf '%s' "${DSH_HOME:-$HOME/.dsh}" ;;
   *)
     info "unknown agent '$1'"
     return 1

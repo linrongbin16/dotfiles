@@ -1,12 +1,12 @@
 ---
 name: install-agentmemory
 description: >-
-  Install agentmemory and wire it into Claude Code, Codex, omp, and OpenCode
-  with a local file store and an OpenAI-compatible LLM provider. Use when
+  Install agentmemory and wire it into Claude Code, Codex, omp, OpenCode, and
+  dsh with a local file store and an OpenAI-compatible LLM provider. Use when
   setting up shared persistent memory, migrating its embedding index, or
   registering the Windows logon task or Linux systemd user service.
 metadata:
-  version: "0.8"
+  version: "0.9"
 ---
 
 # Install agentmemory
@@ -46,7 +46,7 @@ CI=1 agentmemory --data-dir "$HOME/.agentmemory/data"
   `3114`, `49135`).
 - **magpie** (chat) on `127.0.0.1:3425`, serving `group/agentmemory`.
 - **Ollama** (embeddings) on `127.0.0.1:11434` with `bge-m3` pulled.
-- Target agents installed: `claude`, `codex`, `omp`, `opencode`.
+- Target agents installed: `claude`, `codex`, `omp`, `opencode`, `dsh`.
 
 The daemon has no LLM of its own: without magpie it cannot summarize or
 extract relations, and without Ollama it cannot embed. Neither is installed by
@@ -277,14 +277,15 @@ and duplicate tools/capture.
 | Codex       | `codex plugin marketplace add rohitg00/agentmemory` then `codex plugin add agentmemory@agentmemory`       | Trust the 6 hooks in `/hooks`; verify `codex mcp list`.                                                                                       |
 | omp         | `agentmemory connect omp --with-mcp`                                                                      | Installs under the active OMP agent dir and edits `config.yml`. Restart, then `/agentmemory-status`.                                          |
 | OpenCode    | `opencode mcp add agentmemory --global --env AGENTMEMORY_FORCE_PROXY=1 -- npx -y @agentmemory/mcp`        | V2 writes `mcp.servers`. Verify with `opencode api mcp.list`; `opencode mcp list` can print "No MCP servers configured" even while connected. |
+| dsh         | `agentmemory connect dsh --with-hooks`                                                                    | Writes the MCP client and bundled capture plugin to `$DSH_HOME/cordis.patch.yml`. Restart dsh; verify `mcp__agentmemory__*` tools.             |
 
 On a Windows host every client must be pointed at 3112 explicitly: pipe
 `{"agentmemory_url":"http://127.0.0.1:3112"}` to
 `claude plugin configure agentmemory@agentmemory --values-stdin`, add
 `--env AGENTMEMORY_URL=http://127.0.0.1:3112` to the OpenCode `mcp add`, and
-export `AGENTMEMORY_URL` as a user environment variable for the Codex hooks and
-the omp extension, which otherwise defaults to `http://localhost:3111`;
-`%USERPROFILE%\.omp\agent\.env` carries the extension's
+export `AGENTMEMORY_URL` as a user environment variable for the Codex hooks, the
+dsh MCP client, and the omp extension, which otherwise defaults to
+`http://localhost:3111`; `%USERPROFILE%\.omp\agent\.env` carries the extension's
 `AGENTMEMORY_INJECT_CONTEXT=1` instead.
 
 OpenCode capture plugin: from a checkout of `rohitg00/agentmemory`, copy
@@ -294,16 +295,16 @@ directory with `${OPENCODE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencod
 Do not also list the file under the `plugins` config key.
 
 Install the 17 agentmemory skills once into the shared `~/.agents/skills`
-directory. Codex, OpenCode, and omp all read skills from there; do not copy them
-into OpenCode's native `~/.config/opencode/skills` directory. These commands are
-POSIX shell; on Windows use the PowerShell equivalents:
+directory. Codex, OpenCode, omp, and dsh all read skills from there; do not copy
+them into OpenCode's native `~/.config/opencode/skills` directory. These commands
+are POSIX shell; on Windows use the PowerShell equivalents:
 
 ```bash
 npx -y skills@latest add rohitg00/agentmemory -g -a codex -a opencode -y --copy
 ```
 
 `-a codex -a opencode` installs to `~/.agents/skills/<name>` for both agents, and
-one copy serves Codex, OpenCode, and omp.
+one copy serves Codex, OpenCode, omp, and dsh.
 
 Do not use `agentmemory connect opencode`: it writes the older
 `mcp.agentmemory` shape. OpenCode 2.x uses `mcp.servers`.

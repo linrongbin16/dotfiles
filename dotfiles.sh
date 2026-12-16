@@ -36,8 +36,10 @@ _is_interactive() {
 #   OMPCODE          omp (it also sets CLAUDECODE and `AGENT=1` for compatibility)
 #   OPENCODE         OpenCode (it also sets a very generic `AGENT=1`)
 #   PI_CODING_AGENT  pi (>= 0.67.1)
+#   DSH_SHELL        dsh (managed shell env)
+#   DSH_SESSION_ID   dsh terminal sessions
 _is_agent() {
-  [ -n "${AI_AGENT:-}${CLAUDECODE:-}${CODEX_THREAD_ID:-}${CURSOR_AGENT:-}${GEMINI_CLI:-}${OMPCODE:-}${OPENCODE:-}${PI_CODING_AGENT:-}" ]
+  [ -n "${AI_AGENT:-}${CLAUDECODE:-}${CODEX_THREAD_ID:-}${CURSOR_AGENT:-}${GEMINI_CLI:-}${OMPCODE:-}${OPENCODE:-}${PI_CODING_AGENT:-}${DSH_SHELL:-}${DSH_SESSION_ID:-}" ]
 }
 
 # ls

@@ -2,12 +2,12 @@
 name: install-skills-list
 description: 安装或更新外部 skills 清单：按条目链接把 skill 装进各 agent 的 skills 目录。
 metadata:
-  version: "0.3"
+  version: "0.4"
 ---
 
 # 安装或更新 skills 清单
 
-装进每个 agent 的 skills 目录：`~/.claude/skills`（claude专用）、`~/.agents/skills`（codex、opencode、omp共享）。
+装进每个 agent 的 skills 目录：`~/.claude/skills`（claude专用）、`~/.agents/skills`（codex、opencode、omp、dsh共享）。
 只安装或更新，已有的 skills 保持不动。默认只装条目指向的那一个 skill；标「插件」的装该目录下全部子 skills。
 
 ## Documentation
