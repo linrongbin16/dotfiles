@@ -30,7 +30,6 @@ metadata:
 ## Front Design & UI/UX
 
 - [frontend-design](https://github.com/anthropics/skills/tree/main/skills/frontend-design)
-- [qiaomu-design](https://github.com/joeseesun/qiaomu-design) - 整仓即一个 skill
 
 ## JavaScript Engine & Runtime
 
