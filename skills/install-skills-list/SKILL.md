@@ -34,6 +34,7 @@ metadata:
 
 ## JavaScript Engine & Runtime
 
+- [node](https://github.com/mcollina/skills/tree/main/skills/node/)
 - [nodejs-core](https://github.com/mcollina/skills/tree/main/skills/nodejs-core/)
 
 ## Rust
