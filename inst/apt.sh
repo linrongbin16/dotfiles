@@ -9,7 +9,6 @@ install_nodejs() {
   sudo apt-get install -y curl
   curl -fsSL https://deb.nodesource.com/setup_26.x | sudo -E bash -
   sudo apt-get install -q -y nodejs
-  npm config set prefix $HOME/.local
 }
 
 install_gh() {
@@ -103,6 +102,7 @@ sudo apt-get install -q -y python3 python3-dev python3-venv python3-pip python3-
 # node/deno/bun
 install "install_nodejs" "node"
 install "install_nodejs" "npm"
+npm config set prefix $HOME/.local
 install "curl -fsSL https://deno.land/install.sh | sh -s -- -y" "deno"
 install "curl -fsSL https://bun.com/install | bash" "bun"
 
