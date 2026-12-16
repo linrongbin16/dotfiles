@@ -9,6 +9,7 @@ install_nodejs() {
   sudo apt-get install -y curl
   curl -fsSL https://deb.nodesource.com/setup_26.x | sudo -E bash -
   sudo apt-get install -q -y nodejs
+  npm config set prefix $HOME/.local
 }
 
 install_gh() {
