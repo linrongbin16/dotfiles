@@ -320,10 +320,14 @@ function InstallUv()
 }
 
 # Install Node.js LTS through scoop and pin it; `nodejs-lts` tracks the single
-# active LTS line, and its post-install keeps the global prefix out of `%APPDATA%`.
+# active LTS line. Point npm's global prefix at `~/.local/bin`, so `npm install -g`
+# CLIs land next to the other tools.
 function InstallNodejs()
 {
   InstallScoopHeld "nodejs-lts"
+
+  $localBin = Join-Path $env:USERPROFILE ".local\bin"
+  RunCommand -command "npm config set prefix '$localBin'"
 }
 
 # Enable Windows developer mode without the Settings app.
