@@ -23,6 +23,7 @@ brew install python3
 
 # node/deno/bun
 brew install node deno oven-sh/bun/bun
+npm config set prefix $HOME/.local
 
 # go
 brew install go
