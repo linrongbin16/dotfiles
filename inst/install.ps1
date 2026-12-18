@@ -413,10 +413,7 @@ function Deps()
     InstallScoop $app
   }
   InstallMo
-  foreach ($app in @("mise", "starship"))
-  {
-    InstallScoop $app
-  }
+  InstallScoop "mise"
 }
 
 # Point git's credential helper at `gh`, so HTTPS pull/push uses `gh`'s stored

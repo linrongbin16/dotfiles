@@ -40,13 +40,6 @@ $env:NODE_USE_ENV_PROXY = "1"
 # bob-nvim
 AddPathEntry "$env:LOCALAPPDATA\bob\nvim-bin"
 
-# starship prompt
-if (Get-Command starship -ErrorAction Ignore)
-{
-  $env:STARSHIP_CONFIG = "$env:USERPROFILE\.dotfiles\starship.toml"
-  Invoke-Expression (&starship init powershell)
-}
-
 # gh
 #
 # Use the `gh` account matching the directory: `github.user` from git config
