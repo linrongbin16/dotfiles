@@ -1,19 +1,34 @@
 # set English (optional): Set-WinSystemLocale en-US
 
 # eza
-function DotLs1
+function l
 {
   eza -lh $args
 }
-function DotLs2
+function ll
 {
   eza -lha $args
 }
-Set-Alias -name l -value DotLs1
-Set-Alias -name ll -value DotLs2
 
 # lazygit
-Set-Alias -name lg -value lazygit
+function lg
+{
+  lazygit $args
+}
+
+# git
+function gs
+{
+  git status $args
+}
+function ga
+{
+  git add $args
+}
+function gcm
+{
+  git commit $args
+}
 
 # Add a directory to PATH exactly once, in front of the other entries.
 function AddPathEntry([string]$dir)
