@@ -1,7 +1,6 @@
 format = """
 $directory\
 $git_branch\
-$git_state\
 $line_break\
 $character"""
 
