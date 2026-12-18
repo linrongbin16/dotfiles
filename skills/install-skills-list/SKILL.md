@@ -30,6 +30,8 @@ metadata:
 ## Front Design & UI/UX
 
 - [frontend-design](https://github.com/anthropics/skills/tree/main/skills/frontend-design)
+- [web-design-guidelines](https://github.com/vercel-labs/agent-skills/tree/main/skills/web-design-guidelines)
+- [taste-skill](https://github.com/Leonxlnx/taste-skill/tree/main/skills/taste-skill)
 
 ## JavaScript Engine & Runtime
 
