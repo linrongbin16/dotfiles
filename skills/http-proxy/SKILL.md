@@ -1,8 +1,7 @@
 ---
-name: claude-plugin-proxy
+name: http-proxy
 description: >-
-  Diagnose and work around Claude Code plugin/marketplace update hangs on
-  Windows when a local HTTP proxy and git reply-check wrapper deadlock. Also
+  Diagnose and work around with a local HTTP proxy, git related issues, also
   covers SSH-over-HTTP-proxy via git connect.exe.
 metadata:
   version: "0.2"
