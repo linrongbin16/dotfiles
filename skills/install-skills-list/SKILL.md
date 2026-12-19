@@ -45,6 +45,6 @@ metadata:
 
 ## Programming & Development
 
-- [code-simplification](https://github.com/addyosmani/agent-skills/tree/main/skills/code-simplification/)
-- [code-review-and-quality](https://github.com/addyosmani/agent-skills/tree/main/skills/code-review-and-quality/)
-- [performance-optimization](https://github.com/addyosmani/agent-skills/tree/main/skills/performance-optimization/)
+- [code-simplification](https://github.com/addyosmani/agent-skills/tree/main/skills/code-simplification/): 执行命令 `npx skills add addyosmani/agent-skills --skill code-simplification --agent claude-code codex opencode -g -y --copy`
+- [code-review-and-quality](https://github.com/addyosmani/agent-skills/tree/main/skills/code-review-and-quality/): 执行命令 `npx skills add addyosmani/agent-skills --skill code-review-and-quality --agent claude-code codex opencode -g -y --copy`
+- [performance-optimization](https://github.com/addyosmani/agent-skills/tree/main/skills/performance-optimization/): 执行命令 `npx skills add addyosmani/agent-skills --skill performance-optimization --agent claude-code codex opencode -g -y --copy`
