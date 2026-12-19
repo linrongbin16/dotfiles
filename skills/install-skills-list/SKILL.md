@@ -40,7 +40,7 @@ metadata:
 
 ## Rust
 
-- [rust-async-patterns](https://github.com/wshobson/agents/tree/main/plugins/systems-programming/skills/rust-async-patterns/)
+- [rust-async-patterns](https://github.com/wshobson/agents/tree/main/plugins/systems-programming/skills/rust-async-patterns/): 执行命令 `npx skills add wshobson/agents --skill rust-async-patterns --agent claude-code codex opencode -g -y --copy`
 - [BeautifulRust](https://github.com/morganlinton/BeautifulRust) - 插件，装 `skills/` 下全部子 skills
 
 ## Programming & Development
