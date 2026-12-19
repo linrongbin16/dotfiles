@@ -37,6 +37,7 @@ metadata:
 
 - [node](https://github.com/mcollina/skills/tree/main/skills/node/)
 - [nodejs-core](https://github.com/mcollina/skills/tree/main/skills/nodejs-core/)
+- [modern-web-guidance](https://github.com/GoogleChrome/modern-web-guidance-src): 执行命令 `npx modern-web-guidance@latest install --agent claude-code codex opencode -g -y --copy`
 
 ## Rust
 
