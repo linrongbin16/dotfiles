@@ -634,14 +634,14 @@ function AddProfileSource([string]$path, [string]$line, [string]$newLine = "`r`n
 }
 
 # Per-skill routing: a skill directory omitted here is skipped, not guessed at.
-# Claude Code reads only `~/.claude/skills`; Codex, OpenCode, omp, and dsh share
+# Claude Code reads only `~/.claude/skills`; Codex, OpenCode, and omp share
 # `~/.agents/skills`, so every install-* skill goes to both directories.
 $script:SkillDirs = @(
   '.claude\skills'
   '.agents\skills'
 )
 
-# Install claude/codex/omp/opencode/dsh and pnpm.
+# Install claude/codex/omp/opencode and pnpm.
 function Harness()
 {
   # claude and pnpm land in `~/.local/bin`; add it first so the probes see them.
@@ -737,34 +737,6 @@ function Harness()
     }
   }
 
-  # dsh ships a Node CLI; the shim lands in `$localBin` like opencode's.
-  if (TestCommand 'dsh')
-  {
-    SkipInfo 'dsh'
-  } else
-  {
-    $command = "npm install -g --prefix '$localBin' @deepseek-ai/dsh@latest"
-    InvokeChecked -command $command -action "install 'dsh' with command: '$command'"
-    if (-not (TestCommand 'dsh'))
-    {
-      throw "ran the dsh installer but 'dsh' is not usable (expected '$localBin')"
-    }
-  }
-
-  # dsh-tui ships the dsh TUI profile launcher (`dsh-tui`/`dst`); the shim lands in `$localBin`.
-  if (TestCommand 'dsh-tui')
-  {
-    SkipInfo 'dsh-tui'
-  } else
-  {
-    $command = "npm install -g --prefix '$localBin' @deepseek-harness-tui/dsh-tui"
-    InvokeChecked -command $command -action "install 'dsh-tui' with command: '$command'"
-    if (-not (TestCommand 'dsh-tui'))
-    {
-      throw "ran the dsh-tui installer but 'dsh-tui' is not usable (expected '$localBin')"
-    }
-  }
-
   AddUserPathEntry -dir $localBin
 }
 
@@ -802,7 +774,7 @@ function Skills()
 # Install the agent CLIs, then link the skills in `skills/`.
 function AiDeps()
 {
-  # install claude/codex/omp/opencode/dsh
+  # install claude/codex/omp/opencode
   Harness
 
   # install ./skills

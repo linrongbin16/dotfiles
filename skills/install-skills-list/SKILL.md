@@ -7,8 +7,8 @@ metadata:
 
 # 安装或更新 skills 清单
 
-装进每个 agent 的 skills 目录：`~/.claude/skills`（claude专用）、`~/.agents/skills`（codex、opencode、omp、dsh共享）。
-只安装或更新，已有的 skills 保持不动。默认只装条目指向的那一个 skill；或安装指定目录下的全部子 skills；或执行 `npx skills` 命令安装。虽然 `npx skills` 命令不支持 omp 和 dsh，但 omp/dsh 可以自动发现 `~/.agents/skills` 下的 skills。
+装进每个 agent 的 skills 目录：`~/.claude/skills`（claude专用）、`~/.agents/skills`（codex、opencode、omp共享）。
+只安装或更新，已有的 skills 保持不动。默认只装条目指向的那一个 skill；或安装指定目录下的全部子 skills；或执行 `npx skills` 命令安装。虽然 `npx skills` 命令不支持 omp，但 omp 可以自动发现 `~/.agents/skills` 下的 skills。
 
 ## Documentation
 
