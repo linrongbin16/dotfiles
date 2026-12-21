@@ -4,8 +4,10 @@
 # `bindkey`, `setopt`) are skipped, while aliases, PATH and `TERM` still apply.
 
 # performance: Apple M1 defaults to 61440; fall back to the classic 10240.
-ulimit -n 61440 2>/dev/null || ulimit -n 10240
-ulimit -u 2660
+if [ -n "${ZSH_VERSION:-}" ]; then
+  ulimit -n 61440 2>/dev/null || ulimit -n 10240
+  ulimit -u 2660
+fi
 
 # The sourcing shell, not the login shell: `$SHELL` stays `/bin/zsh` in a bash
 # subshell, where `bindkey` does not exist.
