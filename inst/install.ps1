@@ -451,7 +451,6 @@ function GitConfigs()
       'user.email "linrongbin16@outlook.com"',
       'user.name "linrongbin16"',
       'github.user "linrongbin16"',
-      'pull.rebase false',
       'init.defaultBranch main'
     ))
   {
