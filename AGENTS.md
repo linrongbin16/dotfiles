@@ -57,9 +57,20 @@ For multi-step tasks, state a brief plan:
 
 Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
 
-## 5. Note
+## 6. Windows Subsystem for Linux (WSL)
 
 - On a Windows host with WSL enabled, stay off the WSL side unless the user explicitly asks. On the WSL side, likewise stay off the Windows host.
+
+## 7. Git & GitHub
+
+Run commands from the target repository so Git applies the `includeIf "gitdir:..."` rules in `~/.gitconfig` for that path. Resolve the identity again whenever you switch repositories.
+
+1. **Git commits:** Read `git config --get user.name` and `git config --get user.email`. Use these effective values for commits. Leave the repository and global Git configuration unchanged.
+2. **GitHub account:** Read `git config --get github.user` in the same repository. Use this login for `gh`. Never infer the login from the commit name or email.
+3. **Authentication:** In an isolated process, clear inherited `GH_TOKEN` and `GITHUB_TOKEN`. Capture `gh auth token --hostname github.com --user <login>` directly into `GH_TOKEN` for that repository's `gh` commands only. Never print, log, or persist the token or switch the global account.
+4. **Verification:** Before any GitHub write, confirm `gh api user --jq .login` matches `github.user`. After `gh pr create`, check `gh pr view <number> --json author --jq .author.login` against the same login.
+
+If a required setting or token is missing or a check fails, stop and ask the user. Never fall back to another account.
 
 ---
 
