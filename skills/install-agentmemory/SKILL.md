@@ -4,8 +4,7 @@ description: >-
   Install agentmemory and wire it into Claude Code, Codex, omp, and OpenCode
   with a local file store and an OpenAI-compatible LLM provider. Use when
   setting up shared persistent memory, migrating its embedding index, or
-  registering the Windows logon task and watchdog or Linux systemd user
-  service.
+  registering the Windows logon task or Linux systemd user service.
 metadata:
   version: "0.9"
 ---
@@ -350,132 +349,58 @@ language-specific. Ranking favours documents that share the query language
 because BM25 and the graph contribute too, so keep bilingual `concepts` on saved
 memories.
 
-## Windows logon task and watchdog
+## Windows logon task
 
-No systemd. Register both scheduled tasks once, as part of the installation:
-the logon task starts the npm shim, and the watchdog probes `agentmemory
-status` every three minutes and restarts the daemon when it is unreachable.
-The logon task's action starts the compose daemon and exits, so its
-`RestartOnFailure` settings only cover the launch, not the long-running daemon:
-without the watchdog, a compose crash waits for the next logon.
-
-Register the logon task that runs the npm shim:
+No systemd. Register a logon task that runs the npm shim:
 
 ```powershell
 $exe = "$env:USERPROFILE\.local\bin\agentmemory.cmd"
 $log = "$env:USERPROFILE\.agentmemory\daemon.log"
 $sh = if (Test-Path "$env:ProgramFiles\PowerShell\7\pwsh.exe") {
   "$env:ProgramFiles\PowerShell\7\pwsh.exe"
-} else { "powershell.exe" }
-$a = New-ScheduledTaskAction -Execute $sh `
-  -Argument "-NoLogo -NoProfile -WindowStyle Hidden -Command `"& '$exe' *> '$log'`""
+} else {
+  "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+}
+$a = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\conhost.exe" `
+  -Argument "--headless `"$sh`" -NoLogo -NoProfile -WindowStyle Hidden -Command `"& '$exe' *> '$log'`"" `
+  -WorkingDirectory "$env:USERPROFILE"
 $t = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
-$t.Delay = "PT3M"
+$t.Delay = "PT1M"
 $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
   -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) `
   -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
 Register-ScheduledTask agentmemory -Action $a -Trigger $t -Settings $s -Force
+Start-ScheduledTask agentmemory
 ```
 
-`Start-ScheduledTask agentmemory` in the watchdog registration below proves it
-now; after that the daemon returns at every logon, three minutes after it.
-`New-ScheduledTaskTrigger -AtLogOn` has no `-Delay` parameter, so the snippet
-sets the logon trigger's `Delay` property to `PT3M`: the daemon starts after
-the desktop and the companion services have settled, instead of competing with
-them at logon. `powershell.exe` is the built-in 5.1; the snippet prefers
-`pwsh.exe` when PowerShell 7 is installed. `agentmemory stop` stops the
-processes but leaves the tasks in place. The settings block gives a crashed
-daemon three restarts one minute apart; drop `-Settings` to register without
-one.
+`Start-ScheduledTask` proves it now; after that the daemon returns at every
+logon, one minute after it. `New-ScheduledTaskTrigger -AtLogOn` has no
+`-Delay` parameter, so the snippet sets the logon trigger's `Delay` property to
+`PT1M`: the daemon starts once the desktop and the companion services have
+settled, instead of competing with them at logon. `powershell.exe` is the
+built-in 5.1; the snippet prefers `pwsh.exe` when PowerShell 7 is installed,
+which is how this task was registered. `agentmemory stop` stops the processes
+but leaves the task in place. The settings block gives a crashed daemon three
+restarts one minute apart; drop `-Settings` to register without one.
+
+The action is wrapped in `conhost.exe --headless` because on Windows 11 the
+default terminal is Windows Terminal: `-WindowStyle Hidden` on `pwsh.exe`, and
+even `Start-Process -WindowStyle Hidden`, still open a visible Windows Terminal
+window. A headless `conhost` host attaches the same PowerShell process to a
+console with no window, so the logon task starts silently. Do not wrap it in a
+VBScript/`wscript` launcher; that adds a Windows Script Host process and a
+dialog if the script has any quoting error.
 
 To move the delay on a task that already exists:
 
 ```powershell
 $t = (Get-ScheduledTask agentmemory).Triggers[0]
-$t.Delay = "PT3M"
+$t.Delay = "PT1M"
 Set-ScheduledTask agentmemory -Trigger $t
 ```
 
 The new delay applies at the next logon and leaves a running daemon alone;
-`(Get-ScheduledTask agentmemory).Triggers[0].Delay` returns `PT3M`.
-
-Write `%USERPROFILE%\.agentmemory\watchdog.ps1`:
-
-```powershell
-$ErrorActionPreference = 'SilentlyContinue'
-$root = Join-Path $env:USERPROFILE '.agentmemory'
-$cli = Join-Path $env:USERPROFILE '.local\bin\agentmemory.cmd'
-$log = Join-Path $root 'watchdog.log'
-$port = 3112
-$namespace = "agentmemory-$port"
-$env:AGENTMEMORY_URL = "http://127.0.0.1:$port"
-
-& $cli status *> $null
-if ($LASTEXITCODE -eq 0) { exit 0 }
-
-function Write-WatchdogLog([string]$message) {
-  Add-Content -LiteralPath $log -Value ("[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $message)
-}
-
-$compose = Get-CimInstance Win32_Process | Where-Object {
-  $_.Name -eq 'iii.exe' -and $_.CommandLine -match ' compose ' -and $_.CommandLine -match $namespace
-}
-if ($compose) {
-  Write-WatchdogLog "status unreachable but compose daemon still running (pid $($compose.ProcessId)); skip start"
-  exit 0
-}
-
-Write-WatchdogLog 'status unreachable; starting agentmemory'
-& $cli *> (Join-Path $root 'daemon.log')
-Write-WatchdogLog "start command exited with code $LASTEXITCODE"
-```
-
-The status probe sets `AGENTMEMORY_URL`; the start command reads
-`III_REST_PORT` from `~/.agentmemory/.env`, so keep that file's port equal to
-`$port`. The compose-daemon check prevents a second instance when the daemon is
-alive but REST is stuck; the watchdog only logs and skips in that case.
-
-Register the watchdog task with a repeating trigger and `MultipleInstances
-IgnoreNew` (no admin needed, same `InteractiveToken`/`LeastPrivilege` principal
-as the logon task), then start the logon task to prove the daemon now:
-
-```powershell
-$script = "$env:USERPROFILE\.agentmemory\watchdog.ps1"
-$sh = if (Test-Path "$env:ProgramFiles\PowerShell\7\pwsh.exe") {
-  "$env:ProgramFiles\PowerShell\7\pwsh.exe"
-} else { "powershell.exe" }
-$a = New-ScheduledTaskAction -Execute $sh `
-  -Argument "-NoLogo -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$script`"" `
-  -WorkingDirectory "$env:USERPROFILE"
-$t = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
-  -RepetitionInterval (New-TimeSpan -Minutes 3)
-$s = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew `
-  -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
-  -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
-$p = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" `
-  -LogonType Interactive -RunLevel Limited
-Register-ScheduledTask agentmemory-watchdog `
-  -Description "agentmemory watchdog: probes agentmemory status every 3 minutes and starts the daemon when unreachable" `
-  -Action $a -Trigger $t -Settings $s -Principal $p -Force
-
-Start-ScheduledTask agentmemory
-```
-
-The watchdog logs only when it starts the daemon or finds a compose daemon
-alive without a working REST endpoint; an empty `watchdog.log` means every
-probe was healthy. Verify recovery by stopping the daemon and waiting for the
-next three-minute tick:
-
-```powershell
-Get-ScheduledTaskInfo agentmemory-watchdog |
-  Select-Object LastRunTime, LastTaskResult, NextRunTime
-agentmemory stop
-# wait for the next tick, then:
-curl.exe -fsS http://127.0.0.1:3112/agentmemory/livez
-```
-
-`agentmemory stop` removes `engine-state.json` and stops the compose tree, so
-the watchdog sees the daemon as unreachable and starts a fresh instance.
+`(Get-ScheduledTask agentmemory).Triggers[0].Delay` returns `PT1M`.
 
 ## Linux systemd user service
 
