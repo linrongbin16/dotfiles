@@ -56,8 +56,6 @@ set_github_credential_helper() {
 }
 
 git_configs() {
-  git config --global user.email "linrongbin16@outlook.com"
-  git config --global user.name "linrongbin16"
   git config --global init.defaultBranch main
 
   set_github_credential_helper

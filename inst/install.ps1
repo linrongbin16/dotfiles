@@ -448,9 +448,6 @@ function GitConfigs()
 
   # [user] / [github] / behavior
   foreach ($config in @(
-      'user.email "linrongbin16@outlook.com"',
-      'user.name "linrongbin16"',
-      'github.user "linrongbin16"',
       'init.defaultBranch main'
     ))
   {
