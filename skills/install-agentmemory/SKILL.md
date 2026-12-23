@@ -45,7 +45,8 @@ CI=1 agentmemory --data-dir "$HOME/.agentmemory/data"
 - Ports `3111`, `3113`, `49134` free (a native Windows host uses `3112`,
   `3114`, `49135`).
 - **magpie** (chat) on `127.0.0.1:3425`, serving `group/agentmemory`.
-- **Ollama** (embeddings) on `127.0.0.1:11434` with `bge-m3` pulled.
+- **Ollama** (embeddings) on `127.0.0.1:11434` with `bge-m3-q8` pulled or
+  created.
 - Target agents installed: `claude`, `codex`, `omp`, `opencode`.
 
 The daemon has no LLM of its own: without magpie it cannot summarize or
@@ -64,10 +65,10 @@ If the probe fails or magpie is absent, stop and ask the user to provide it.
 Verify Ollama the same way:
 
 ```bash
-curl -s http://127.0.0.1:11434/v1/models  # lists bge-m3:latest
+curl -s http://127.0.0.1:11434/v1/models  # lists bge-m3-q8:latest
 ```
 
-Pull `bge-m3` when missing; stop and ask the user when Ollama is absent.
+Create `bge-m3-q8` when missing; stop and ask the user when Ollama is absent.
 
 On a Windows host with WSL2, install magpie and Ollama on Windows, not in the
 distro. `127.0.0.1` reaches them from the distro only in mirrored networking
@@ -120,14 +121,14 @@ AGENTMEMORY_LLM_TIMEOUT_MS=120000
 EMBEDDING_PROVIDER=openai
 OPENAI_EMBEDDING_BASE_URL=http://127.0.0.1:11434/v1
 OPENAI_EMBEDDING_API_KEY=ollama
-OPENAI_EMBEDDING_MODEL=bge-m3
+OPENAI_EMBEDDING_MODEL=bge-m3-q8
 OPENAI_EMBEDDING_DIMENSIONS=1024
 AGENTMEMORY_AUTO_COMPRESS=true
 AGENTMEMORY_INJECT_CONTEXT=true
 GRAPH_EXTRACTION_ENABLED=true
 ```
 
-The embedding keys are fixed: Ollama with `bge-m3` at 1024 dimensions is the
+The embedding keys are fixed: Ollama with `bge-m3-q8` at 1024 dimensions is the
 only embedding path; the Ollama section covers installing it.
 
 The chat endpoint is fixed too: magpie at `127.0.0.1:3425` serves
@@ -168,12 +169,17 @@ III_ENGINE_PORT=49135
 Clients that never read this file keep `AGENTMEMORY_URL` in their own
 configuration; Wire agents lists where.
 
-## Ollama and bge-m3 embeddings
+## Ollama and bge-m3-q8 embeddings
 
 Ollama is installed for multilingual embeddings only; chat stays on magpie. The
 Windows steps below were verified with Ollama 0.40.22 on a CPU-only Windows 11
 host; on macOS/Linux install Ollama from its own package (`brew install ollama`
-or the install script), pull `bge-m3`, and reuse the `.env` block unchanged.
+or the install script), create `bge-m3-q8`, and reuse the `.env` block
+unchanged.
+
+`bge-m3-q8` is the quantized build used here: it is the same model (1024
+dimensions, 8192 context) and, with several agents embedding at once, uses less
+memory and less CPU than the F16 original.
 
 ### Windows install and autostart
 
@@ -187,29 +193,46 @@ interactive session.
 The CLI may not be on `PATH`. Call the per-user install location
 `"$env:LOCALAPPDATA\Programs\Ollama\ollama.exe"`, or use the REST API. Set
 `OLLAMA_HOST=127.0.0.1:11434` and `OLLAMA_KEEP_ALIVE=-1` as user variables, then
-restart the app once: the server binds loopback only and keeps `bge-m3`
+restart the app once: the server binds loopback only and keeps `bge-m3-q8`
 resident. `-1` keeps it loaded indefinitely: a bare number counts seconds (`1`
 unloads the model a second later) and `true` is not a duration, so the server
 silently falls back to the default five minutes. Check with
 `curl -s http://127.0.0.1:11434/api/ps` after an embedding call; a resident
-model lists `bge-m3` with `expires_at` years away.
+model lists `bge-m3-q8` with `expires_at` years away.
 
 Model pulls go to `registry.ollama.ai`. On a network that requires a proxy, set
 `HTTP_PROXY` and `HTTPS_PROXY` as user variables with `NO_PROXY=127.0.0.1`; the
-tray app inherits them at logon.
+tray app inherits them at logon. `ollama create` pulls nothing, so the
+quantized build works offline.
 
 ```powershell
 New-Item -ItemType Directory -Force "$env:USERPROFILE\.ollama\models"
-& "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" pull bge-m3
+$ollama = "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe"
+& $ollama pull bge-m3
+& $ollama create bge-m3-q8 -f "$env:USERPROFILE\.ollama\modelfiles\bge-m3-q8.ollama"
 ```
 
-`bge-m3` is 1.2 GB, 1024 dimensions, 8192 context, 100+ languages. Without the
-models directory the daemon log warns `models path not accessible`.
+The Modelfile is the F16 model with `PARAMETER num_ctx 2048` and
+`FROM bge-m3`; `ollama create` quantizes it locally. On a machine with the
+Ollama install directory's `llama-quantize.exe`, quantize first and point `FROM`
+at the `.gguf`:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Ollama\lib\ollama\llama-quantize.exe" `
+  "$env:USERPROFILE\.ollama\models\blobs\sha256-<bge-m3-model-blob>" `
+  "$env:USERPROFILE\.ollama\modelfiles\bge-m3-Q8_0.gguf" Q8_0
+& $ollama create bge-m3-q8 -f "$env:USERPROFILE\.ollama\modelfiles\bge-m3-q8.ollama"
+```
+
+`ollama create` copies the GGUF into a blob, so delete the temporary `.gguf`
+afterwards. `num_ctx 2048` covers observed agentmemory embed inputs (p99 under
+300 tokens); Ollama's default 16384 is larger than the model's trained 8192.
+Without the models directory the daemon log warns `models path not accessible`.
 
 ### Point agentmemory at it
 
 The `.env` block above sets `EMBEDDING_PROVIDER=openai` against
-`http://127.0.0.1:11434/v1` with `bge-m3` at 1024 dimensions.
+`http://127.0.0.1:11434/v1` with `bge-m3-q8` at 1024 dimensions.
 
 `OPENAI_EMBEDDING_BASE_URL` is explicit on purpose: without it embeddings fall
 back to `OPENAI_BASE_URL`, and magpie answers `no embedding model`.
@@ -221,7 +244,7 @@ Probe the endpoint before the first start:
 ```bash
 curl -s http://127.0.0.1:11434/v1/embeddings \
   -H 'Content-Type: application/json' \
-  -d '{"model":"bge-m3","input":["hello","你好"]}' | jq '.data[0].embedding | length'
+  -d '{"model":"bge-m3-q8","input":["hello","你好"]}' | jq '.data[0].embedding | length'
 ```
 
 Expect `1024`. Start the daemon, then verify:
@@ -321,7 +344,7 @@ A memory saved by one agent must be searchable from another. Save one memory in
 Chinese and one in English, then query each in the other language. Chinese BM25
 works once `@node-rs/jieba` is loaded (it ships inside the agentmemory package);
 the missing-jieba hint in the daemon stderr means segmentation fell back to
-whole runs. Cross-language hits come from `bge-m3`; BM25 and the graph alone are
+whole runs. Cross-language hits come from `bge-m3-q8`; BM25 and the graph alone are
 language-specific. Ranking favours documents that share the query language
 because BM25 and the graph contribute too, so keep bilingual `concepts` on saved
 memories.
@@ -438,6 +461,7 @@ that was not tested.
 | Embedding calls fail with `no embedding model`       | `OPENAI_EMBEDDING_BASE_URL` is unset, so embeddings went to `OPENAI_BASE_URL`, which serves chat only.                                                                                                                                                                                                                                                                                                 |
 | Embedding switch leaves the daemon refusing to start | Persisted vectors have another dimension (e.g. `local`, 384); follow the migration steps under Point agentmemory at it. |
 | `ollama pull` stalls or times out                    | Pulls go through `HTTP_PROXY`. Set it as a user variable, restart the tray app, then retry.                                                                                                                                                                                                                                                                                                            |
+| `bge-m3-q8` missing from Ollama                      | Create it from `bge-m3` with `ollama create bge-m3-q8 -f <Modelfile>` (see Ollama and bge-m3-q8 embeddings). |
 
 ## Backup
 
