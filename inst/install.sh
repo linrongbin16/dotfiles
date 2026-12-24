@@ -38,8 +38,6 @@ core_deps() {
 # stores an absolute path that breaks on upgrades. The empty helper resets the
 # list first, so an older helper cannot shadow this one.
 #
-# `github.user` is not set here: global config would override the per-directory
-# `includeIf` sections the `gh` wrapper in dotfiles.sh reads.
 set_github_credential_helper() {
   # Fail here rather than writing a helper that no `git` invocation can run.
   if ! command -v gh >/dev/null 2>&1; then
