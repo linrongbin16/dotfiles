@@ -60,20 +60,20 @@ alias gcm="git commit"
 
 # gh
 #
-# Use the `gh` account that belongs to the repository: `user.name` from git
+# Use the `gh` account that belongs to the repository: `github.user` from git
 # config (an `includeIf` can override it per directory), whose token is passed
 # through `GH_TOKEN` for this call only, leaving the active account untouched.
 # `command gh` avoids recursing into this function; `printf ... >&2` works in
 # bash, where zsh's `print -u2` does not exist.
 gh() {
   local u token
-  u=$(command git config user.name 2>/dev/null)
+  u=$(command git config github.user 2>/dev/null)
   if [ -n "$u" ]; then
     if token=$(command gh auth token --user "$u" 2>/dev/null) && [ -n "$token" ]; then
       GH_TOKEN="$token" command gh "$@"
       return
     fi
-    printf '%s\n' "gh: no stored login for '$u' (user.name), using active account; run: gh auth login" >&2
+    printf '%s\n' "gh: no stored login for '$u' (github.user), using active account; run: gh auth login" >&2
   fi
   command gh "$@"
 }

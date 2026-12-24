@@ -64,12 +64,12 @@ if (Get-Command starship -ErrorAction Ignore)
 
 # gh
 #
-# Use the `gh` account matching the directory: `user.name` from git config
+# Use the `gh` account matching the directory: `github.user` from git config
 # (overridable per directory by `includeIf`), its token passed as `GH_TOKEN` for
 # this call only. `gh.exe` avoids recursing into this function.
 function gh
 {
-  $u = git config user.name 2>$null
+  $u = git config github.user 2>$null
   if ($u)
   {
     $tok = gh.exe auth token --user $u 2>$null
@@ -92,7 +92,7 @@ function gh
       }
       return
     }
-    [Console]::Error.WriteLine("gh: no stored login for '$u' (user.name), using active account; run: gh auth login")
+    [Console]::Error.WriteLine("gh: no stored login for '$u' (github.user), using active account; run: gh auth login")
   }
   gh.exe @args
 }
