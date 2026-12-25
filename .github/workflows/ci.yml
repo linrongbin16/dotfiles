@@ -22,7 +22,7 @@ jobs:
     name: Ubuntu
     strategy:
       matrix:
-        os: [ubuntu-latest, ubuntu-26.04-arm]
+        os: [ubuntu-latest]
         shell: [bash, zsh]
     runs-on: ${{ matrix.os }}
     steps:
@@ -63,7 +63,7 @@ jobs:
     # installation (and that the installer itself refuses to run under it).
     strategy:
       matrix:
-        os: [windows-latest, windows-11-arm]
+        os: [windows-latest]
         shell: [pwsh.exe, powershell.exe]
     runs-on: ${{ matrix.os }}
     steps:

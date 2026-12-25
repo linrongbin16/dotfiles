@@ -56,6 +56,12 @@ set_github_credential_helper() {
 git_configs() {
   git config --global init.defaultBranch main
 
+  # [core] / [feature] / [fetch] / [checkout] performance
+  git config --global core.fsmonitor true
+  git config --global feature.manyFiles true
+  git config --global fetch.writeCommitGraph true
+  git config --global checkout.workers 0
+
   set_github_credential_helper
 }
 
