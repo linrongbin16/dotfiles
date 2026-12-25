@@ -65,12 +65,11 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 Run commands from the target repository so Git applies the `includeIf "gitdir:..."` rules in `~/.gitconfig` for that path. Resolve the identity again whenever you switch repositories.
 
-1. **Git commits:** Read `git config --get user.name` and `git config --get user.email`. Use these effective values for commits. Leave the repository and global Git configuration unchanged.
-2. **GitHub account:** Read `git config --get user.name` in the same repository. Use this login for `gh`. Never infer the login from the commit name or email.
-3. **Authentication:** In an isolated process, clear inherited `GH_TOKEN` and `GITHUB_TOKEN`. Capture `gh auth token --hostname github.com --user <login>` directly into `GH_TOKEN` for that repository's `gh` commands only. Never print, log, or persist the token or switch the global account.
+1. **Git identity:** Read `git config --get user.name` and `git config --get user.email`, and use these values for commits. Leave the repository and global Git configuration unchanged.
+2. **Git HTTPS:** Use HTTPS remotes. The Git credential helper reads the current repository's `user.name` and obtains the matching `gh auth` token for fetch, pull, and push in both interactive and non-interactive shells.
+3. **GitHub CLI:** In an interactive shell, use the `gh` wrapper, which selects the account matching `user.name`. In a non-interactive process, clear inherited `GH_TOKEN` and `GITHUB_TOKEN`, then inject the token returned by `gh auth token --hostname github.com --user <login>` for that invocation only. Never print, log, persist, or switch the global account.
 4. **Verification:** Before any GitHub write, confirm `gh api user --jq .login` matches `user.name`. After `gh pr create`, check `gh pr view <number> --json author --jq .author.login` against the same login.
-
-If a required setting or token is missing or a check fails, stop and ask the user. Never fall back to another account.
+If the identity, token, or verification check is missing or fails, stop and never fall back to another account.
 
 ---
 
