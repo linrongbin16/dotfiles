@@ -449,7 +449,12 @@ function GitConfigs()
 
   # [user] / [github] / behavior
   foreach ($config in @(
-      'init.defaultBranch main'
+      'init.defaultBranch main',
+      # [core] / [feature] / [fetch] / [checkout] performance
+      'core.fsmonitor true',
+      'feature.manyFiles true',
+      'fetch.writeCommitGraph true',
+      'checkout.workers 0'
     ))
   {
     RunCommand -command "git config --global $config"
