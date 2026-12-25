@@ -69,32 +69,45 @@ if (Get-Command starship -ErrorAction Ignore)
 # this call only. `gh.exe` avoids recursing into this function.
 function gh
 {
-  $u = git config user.name 2>$null
-  if ($u)
+  $oldGhToken = $env:GH_TOKEN
+  $oldGithubToken = $env:GITHUB_TOKEN
+  try
   {
-    $tok = gh.exe auth token --user $u 2>$null
-    if ($tok)
+    Remove-Item Env:GH_TOKEN -ErrorAction SilentlyContinue
+    Remove-Item Env:GITHUB_TOKEN -ErrorAction SilentlyContinue
+
+    $account = git config --get user.name 2>$null
+    if (-not $account)
     {
-      $old = $env:GH_TOKEN
-      try
-      {
-        $env:GH_TOKEN = $tok
-        gh.exe @args
-      } finally
-      {
-        if ($null -eq $old)
-        {
-          Remove-Item Env:GH_TOKEN -ErrorAction SilentlyContinue
-        } else
-        {
-          $env:GH_TOKEN = $old
-        }
-      }
-      return
+      throw "gh: current repository has no git user.name"
     }
-    [Console]::Error.WriteLine("gh: no stored login for '$u' (user.name), using active account; run: gh auth login")
+
+    $token = gh.exe auth token --hostname github.com --user $account 2>$null
+    if (-not $token)
+    {
+      throw "gh: no stored login for '$account' (user.name); run: gh auth login"
+    }
+
+    $env:GH_TOKEN = $token
+    gh.exe @args
+  } finally
+  {
+    if ($null -eq $oldGhToken)
+    {
+      Remove-Item Env:GH_TOKEN -ErrorAction SilentlyContinue
+    } else
+    {
+      $env:GH_TOKEN = $oldGhToken
+    }
+
+    if ($null -eq $oldGithubToken)
+    {
+      Remove-Item Env:GITHUB_TOKEN -ErrorAction SilentlyContinue
+    } else
+    {
+      $env:GITHUB_TOKEN = $oldGithubToken
+    }
   }
-  gh.exe @args
 }
 
 # mise activate writes PATH, so run it once per shell; `__MISE_ORIG_PATH` is

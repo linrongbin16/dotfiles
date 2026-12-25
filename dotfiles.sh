@@ -66,16 +66,19 @@ alias gcm="git commit"
 # `command gh` avoids recursing into this function; `printf ... >&2` works in
 # bash, where zsh's `print -u2` does not exist.
 gh() {
-  local u token
-  u=$(command git config user.name 2>/dev/null)
-  if [ -n "$u" ]; then
-    if token=$(command gh auth token --user "$u" 2>/dev/null) && [ -n "$token" ]; then
-      GH_TOKEN="$token" command gh "$@"
-      return
-    fi
-    printf '%s\n' "gh: no stored login for '$u' (user.name), using active account; run: gh auth login" >&2
+  local account token
+  account=$(command git config --get user.name 2>/dev/null) || return 1
+  if [ -z "$account" ]; then
+    printf '%s\n' 'gh: current repository has no git user.name' >&2
+    return 1
   fi
-  command gh "$@"
+
+  if ! token=$( (unset GH_TOKEN GITHUB_TOKEN; command gh auth token --hostname github.com --user "$account") 2>/dev/null) || [ -z "$token" ]; then
+    printf '%s\n' "gh: no stored login for '$account' (user.name); run: gh auth login" >&2
+    return 1
+  fi
+
+  GH_TOKEN="$token" GITHUB_TOKEN= command gh "$@"
 }
 
 # cargo
