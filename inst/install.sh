@@ -49,7 +49,7 @@ set_github_credential_helper() {
   for gh_host in github.com gist.github.com; do
     key="credential.https://${gh_host}.helper"
     git config --global --replace-all "$key" ''
-    git config --global --add "$key" '!gh auth git-credential'
+    git config --global --add "$key" '!f() { account=$(git config --get user.name) || return 1; [ -n "$account" ] || return 1; unset GH_TOKEN GITHUB_TOKEN; GH_TOKEN=$(gh auth token --hostname github.com --user "$account") || return 1; export GH_TOKEN; gh auth git-credential "$@"; }; f'
   done
 }
 
