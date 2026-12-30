@@ -445,7 +445,7 @@ function SetGitHubCredentialHelper()
     # `manager`, which prompts); `--replace-all` keeps re-runs from stacking. `""` is
     # a real empty argument in pwsh 7.
     RunCommand -command ('git config --global --replace-all "{0}" ""' -f $key)
-    $helper = "!$ghCmd auth git-credential"
+    $helper = '!"{0}" auth git-credential' -f $ghCmd
     RunCommand -command "git config --global --add $key '$helper'"
   }
 }

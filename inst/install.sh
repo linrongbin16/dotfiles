@@ -49,7 +49,7 @@ set_github_credential_helper() {
   for gh_host in github.com gist.github.com; do
     key="credential.https://${gh_host}.helper"
     git config --global --replace-all "$key" ''
-    git config --global --add "$key" "!$HOME/.dotfiles/bin/gh auth git-credential"
+    git config --global --add "$key" "!\"$HOME/.dotfiles/bin/gh\" auth git-credential"
   done
 }
 
