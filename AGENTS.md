@@ -1,6 +1,4 @@
 <!-- .dotfiles/AGENTS.md -->
-**Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
-
 ## 1. Think Before Coding
 
 **Don't assume. Don't hide confusion. Surface tradeoffs.**
@@ -57,21 +55,8 @@ For multi-step tasks, state a brief plan:
 
 Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
 
-## 6. Windows Subsystem for Linux (WSL)
+## 5. Misc
 
 - On a Windows host with WSL enabled, stay off the WSL side unless the user explicitly asks. On the WSL side, likewise stay off the Windows host.
-
-## 7. Git & GitHub
-
-Run commands from the target repository so Git applies the `includeIf "gitdir:..."` rules in `~/.gitconfig` for that path. Resolve the identity again whenever you switch repositories.
-
-1. **Git identity:** Read `git config --get user.name` and `git config --get user.email`, and use these values for commits. Leave the repository and global Git configuration unchanged.
-2. **Git HTTPS:** Use HTTPS remotes. The Git credential helper reads the current repository's `user.name` and obtains the matching `gh auth` token for fetch, pull, and push in both interactive and non-interactive shells.
-3. **GitHub CLI:** In an interactive shell, use the `gh` wrapper, which selects the account matching `user.name`. In a non-interactive process, clear inherited `GH_TOKEN` and `GITHUB_TOKEN`, then inject the token returned by `gh auth token --hostname github.com --user <login>` for that invocation only. Never print, log, persist, or switch the global account.
-4. **Verification:** Before any GitHub write, confirm `gh api user --jq .login` matches `user.name`. After `gh pr create`, check `gh pr view <number> --json author --jq .author.login` against the same login.
-If the identity, token, or verification check is missing or fails, stop and never fall back to another account.
-
----
-
-**These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
+- Run all `gh` commands through `~/.dotfiles/bin/gh` (Windows: `~/.dotfiles/bin/gh.cmd`).
 <!-- .dotfiles/AGENTS.md -->
