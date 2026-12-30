@@ -5,6 +5,8 @@ rem Use the `gh` account matching the directory: `user.name` from git config
 rem (overridable per directory by `includeIf`), its token passed as `GH_TOKEN`
 rem for this call only. `gh.exe` avoids recursing into this script.
 
+git rev-parse --git-dir >nul 2>&1 || goto :run
+
 set "GH_TOKEN="
 set "GITHUB_TOKEN="
 
@@ -21,5 +23,6 @@ if not defined GH_TOKEN (
   exit /b 1
 )
 
+:run
 gh.exe %*
 exit /b %ERRORLEVEL%

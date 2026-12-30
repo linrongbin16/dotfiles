@@ -88,6 +88,7 @@ fi
 
 # local bins
 export PATH="$HOME/.local/bin:$PATH"
+export PATH="$HOME/.dotfiles/bin:$PATH"
 
 # mise
 if command -v mise >/dev/null 2>&1; then

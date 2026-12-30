@@ -55,6 +55,8 @@ $env:NODE_USE_ENV_PROXY = "1"
 # bob-nvim
 AddPathEntry "$env:LOCALAPPDATA\bob\nvim-bin"
 
+AddPathEntry "$env:USERPROFILE\.dotfiles\bin"
+
 # starship prompt
 if (Get-Command starship -ErrorAction Ignore)
 {
