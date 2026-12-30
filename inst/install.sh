@@ -31,17 +31,17 @@ core_deps() {
   esac
 }
 
-# Point git's credential helper at `gh`, so HTTPS pull/push uses `gh`'s stored
-# token instead of asking for a password.
+# Point git's credential helper at `~/.dotfiles/bin/gh`, so HTTPS pull/push
+# uses the account matching the repository's `user.name` instead of asking for
+# a password.
 #
-# The bare `gh` is resolved through PATH on each call: `gh auth setup-git`
-# stores an absolute path that breaks on upgrades. The empty helper resets the
-# list first, so an older helper cannot shadow this one.
+# The empty helper resets the list first, so an older helper cannot shadow
+# this one.
 #
 set_github_credential_helper() {
   # Fail here rather than writing a helper that no `git` invocation can run.
-  if ! command -v gh >/dev/null 2>&1; then
-    info "'gh' is not on PATH, cannot configure the git credential helper"
+  if [ ! -x "$HOME/.dotfiles/bin/gh" ]; then
+    info "'$HOME/.dotfiles/bin/gh' is not executable, cannot configure the git credential helper"
     return 1
   fi
 
@@ -49,7 +49,7 @@ set_github_credential_helper() {
   for gh_host in github.com gist.github.com; do
     key="credential.https://${gh_host}.helper"
     git config --global --replace-all "$key" ''
-    git config --global --add "$key" '!f() { account=$(git config --get user.name) || return 1; [ -n "$account" ] || return 1; unset GH_TOKEN GITHUB_TOKEN; GH_TOKEN=$(gh auth token --hostname github.com --user "$account") || return 1; export GH_TOKEN; gh auth git-credential "$@"; }; f'
+    git config --global --add "$key" "!\"$HOME/.dotfiles/bin/gh\" auth git-credential"
   done
 }
 

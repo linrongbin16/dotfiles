@@ -419,9 +419,9 @@ function Deps()
   }
 }
 
-# Point git's credential helper at `gh`, so HTTPS pull/push uses `gh`'s stored
-# token. Spelled out rather than `gh auth setup-git`, which writes an absolute
-# path that breaks on every scoop upgrade.
+# Point git's credential helper at `~/.dotfiles/bin/gh.cmd`, which selects the
+# `gh` account matching the repository's `user.name`. The absolute path is
+# stable, unlike `gh auth setup-git`'s path into the scoop install.
 function SetGitHubCredentialHelper()
 {
   # Fail here rather than writing a helper no `git` invocation can run.
@@ -429,6 +429,13 @@ function SetGitHubCredentialHelper()
   {
     throw "gh is not on PATH, cannot configure the git credential helper"
   }
+
+  $ghCmd = Join-Path $env:USERPROFILE '.dotfiles\bin\gh.cmd'
+  if (-not (Test-Path -LiteralPath $ghCmd -PathType Leaf))
+  {
+    throw "'$ghCmd' is missing, cannot configure the git credential helper"
+  }
+  $ghCmd = $ghCmd -replace '\\', '/'
 
   foreach ($ghHost in @('github.com', 'gist.github.com'))
   {
@@ -438,7 +445,7 @@ function SetGitHubCredentialHelper()
     # `manager`, which prompts); `--replace-all` keeps re-runs from stacking. `""` is
     # a real empty argument in pwsh 7.
     RunCommand -command ('git config --global --replace-all "{0}" ""' -f $key)
-    $helper = '!f() { account=$(git config --get user.name) || return 1; [ -n "$account" ] || return 1; unset GH_TOKEN GITHUB_TOKEN; GH_TOKEN=$(gh auth token --hostname github.com --user "$account") || return 1; export GH_TOKEN; gh auth git-credential "$@"; }; f'
+    $helper = '!"{0}" auth git-credential' -f $ghCmd
     RunCommand -command "git config --global --add $key '$helper'"
   }
 }
