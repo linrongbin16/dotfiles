@@ -16,6 +16,7 @@ metadata:
 - [technical-docs-writing](https://gist.github.com/h4x3rotab/5a08422abad6093359da2c696a97a265#file-skill-md): 建 `technical-docs-writing/` 目录，放入该 gist 的 SKILL.md
 - [asd-ste100-skill](https://github.com/danyuchn/asd-ste100-skill): 执行命令 `npx skills add https://github.com/danyuchn/asd-ste100-skill --agent claude-code codex opencode -g -y --copy`
 - [ascii-diagram](https://github.com/SethGammon/Citadel/tree/main/skills/ascii-diagram)
+- [lieflat-less-ai-tone](https://github.com/larashero3-dotcom/lieflat-less-ai-tone): 执行命令 `npx skills add larashero3-dotcom/lieflat-less-ai-tone --agent claude-code codex opencode -g -y --copy`
 
 ## Terminal & TUI
 
