@@ -457,6 +457,7 @@ function GitConfigs()
   # [user] / [github] / behavior
   foreach ($config in @(
       'init.defaultBranch main',
+      'core.autocrlf input',
       # [core] / [feature] / [fetch] / [checkout] performance
       'core.fsmonitor true',
       'feature.manyFiles true',
