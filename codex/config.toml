@@ -1,0 +1,31 @@
+model = "gpt-6.3-astra"
+model_reasoning_effort = "xhigh"
+
+approval_policy = "on-request"
+approvals_reviewer = "auto_review"
+sandbox_mode = "danger-full-access"
+
+check_for_update_on_startup = false
+
+[shell_environment_policy]
+inherit = "all"
+
+[tui]
+animations = false
+status_line = ["model-with-reasoning", "git-branch", "context-used", "current-dir", "permissions"]
+status_line_use_colors = true
+show_tooltips = false
+notifications = false
+session_picker_view = "dense"
+mouse_scroll_speed = 3.0
+
+[desktop]
+enabled-reasoning-efforts = ["low", "medium", "high", "xhigh", "ultra", "persistent", "max", "none", "minimal"]
+
+[features]
+daemon_auto_start = false
+hooks = true
+memories = false
+
+[history]
+persistence = "none"
