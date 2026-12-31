@@ -12,7 +12,6 @@ inherit = "all"
 
 [tui]
 animations = false
-screen_reader_detection_done = true
 status_line = ["model-with-reasoning", "git-branch", "context-used", "current-dir", "permissions"]
 status_line_use_colors = true
 show_tooltips = false
