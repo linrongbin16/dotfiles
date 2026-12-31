@@ -29,7 +29,6 @@
       "Bash(*)",
       "Bash(git *)",
       "Bash(gh *)",
-      "Bash(typedoc *)",
       "Bash(npx *)",
       "Bash(npm *)",
       "Edit",
