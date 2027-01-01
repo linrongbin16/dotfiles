@@ -121,9 +121,11 @@ def cmd_clear(_args):
 
 
 def main():
+    set_help = "'proxy set' uses defaults only for variables missing from proxy_config.txt."
     parser = argparse.ArgumentParser(
         prog="proxy",
         description="Show or set user proxy environment variables.",
+        epilog=set_help,
     )
     sub = parser.add_subparsers(dest="command")
     sub.add_parser(
@@ -135,6 +137,7 @@ def main():
         "set",
         aliases=["s"],
         help="set user proxy environment variables",
+        description=set_help,
     )
     set_parser.add_argument(
         "-p",

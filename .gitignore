@@ -7,3 +7,5 @@ mo*.deb
 mo*.rpm
 
 ghostty-custom
+
+bin/proxy_config.txt
