@@ -1,6 +1,7 @@
 import argparse
 import ctypes
 import os
+import sys
 import winreg
 from pathlib import Path
 
@@ -10,8 +11,18 @@ DEFAULT_NO_PROXY = "localhost,127.0.0.1"
 CONFIG_PATH = Path(__file__).resolve().parent / "proxy_config.txt"
 
 
+def parse_port(value):
+    try:
+        port = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("port must be an integer") from None
+    if not 1 <= port <= 65535:
+        raise argparse.ArgumentTypeError("port must be between 1 and 65535")
+    return port
+
+
 def default_values(port):
-    proxy = f"127.0.0.1:{port}"
+    proxy = f"http://127.0.0.1:{port}"
     return {
         "HTTP_PROXY": proxy,
         "HTTPS_PROXY": proxy,
@@ -24,7 +35,7 @@ def read_config():
     values = {}
     if not CONFIG_PATH.is_file():
         return values
-    for line in CONFIG_PATH.read_text(encoding="utf-8").splitlines():
+    for line in CONFIG_PATH.read_text(encoding="utf-8-sig").splitlines():
         line = line.strip()
         if not line or "=" not in line:
             continue
@@ -37,16 +48,17 @@ def broadcast_env_change():
     hwnd_broadcast = 0xFFFF
     wm_settingchange = 0x001A
     smto_abortifhung = 0x0002
-    result = ctypes.c_ulong()
-    ctypes.windll.user32.SendMessageTimeoutW(
+    sent = ctypes.windll.user32.SendMessageTimeoutW(
         hwnd_broadcast,
         wm_settingchange,
         0,
         ctypes.c_wchar_p("Environment"),
         smto_abortifhung,
         5000,
-        ctypes.byref(result),
+        None,
     )
+    if not sent:
+        print("Warning: Windows failed to broadcast the environment change.", file=sys.stderr)
 
 
 def set_user_env(values):
@@ -90,7 +102,7 @@ def cmd_status(_args):
         print(f"{name}={os.environ.get(name, '')}")
 
 
-def cmd_yes(args):
+def cmd_set(args):
     config = read_config()
     defaults = default_values(args.port)
     values = {}
@@ -103,7 +115,7 @@ def cmd_yes(args):
         print(f"{name}={value}")
 
 
-def cmd_no(_args):
+def cmd_clear(_args):
     set_user_env({name: None for name in PROXY_KEYS})
     print(f"Cleared user environment variables: {', '.join(PROXY_KEYS)}")
 
@@ -119,24 +131,24 @@ def main():
         aliases=["stat"],
         help="show current HTTP_PROXY, HTTPS_PROXY, ALL_PROXY, NO_PROXY",
     ).set_defaults(func=cmd_status)
-    yes = sub.add_parser(
+    set_parser = sub.add_parser(
         "set",
         aliases=["s"],
         help="set user proxy environment variables",
     )
-    yes.add_argument(
+    set_parser.add_argument(
         "-p",
         "--port",
-        type=int,
+        type=parse_port,
         default=DEFAULT_PORT,
         help=f"default proxy port when not set in proxy_config.txt (default: {DEFAULT_PORT})",
     )
-    yes.set_defaults(func=cmd_yes)
+    set_parser.set_defaults(func=cmd_set)
     sub.add_parser(
         "clear",
         aliases=["c"],
         help="clear user proxy environment variables",
-    ).set_defaults(func=cmd_no)
+    ).set_defaults(func=cmd_clear)
 
     args = parser.parse_args()
     if not hasattr(args, "func"):
