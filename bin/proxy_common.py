@@ -12,7 +12,9 @@ PROXY_KEYS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY")
 UNIX_KEYS = PROXY_KEYS + tuple(name.lower() for name in PROXY_KEYS)
 DEFAULT_PORT = 29873
 DEFAULT_NO_PROXY = "localhost,127.0.0.1,::1,[::1]"
-CONFIG_PATH = Path(__file__).resolve().parent / "proxy_config.txt"
+BIN_DIR = Path(__file__).resolve().parent
+NO_PROXY_CONFIG_PATH = BIN_DIR / "no_proxy.txt"
+PROXY_LOCK_PATH = BIN_DIR / ".proxy.lock"
 
 
 def parse_port(value: str) -> int:
@@ -25,42 +27,25 @@ def parse_port(value: str) -> int:
     return port
 
 
-def default_values(port: int) -> ProxyEnv:
-    proxy = f"http://127.0.0.1:{port}"
-    return {
-        "HTTP_PROXY": proxy,
-        "HTTPS_PROXY": proxy,
-        "ALL_PROXY": proxy,
-        "NO_PROXY": DEFAULT_NO_PROXY,
-    }
-
-
-def read_config() -> ProxyEnv:
-    values: ProxyEnv = {}
-    if not CONFIG_PATH.is_file():
-        return values
-    for line in CONFIG_PATH.read_text(encoding="utf-8-sig").splitlines():
-        line = line.strip()
-        if not line or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        values[key.strip().lower()] = value.strip()
-    return values
+def read_no_proxy() -> str:
+    try:
+        return NO_PROXY_CONFIG_PATH.read_text(encoding="utf-8-sig").strip() or DEFAULT_NO_PROXY
+    except FileNotFoundError:
+        return DEFAULT_NO_PROXY
 
 
 @contextmanager
 def staged_file(path: Path) -> Iterator[Path]:
-    lock = CONFIG_PATH.with_name(".proxy.lock")
-    lock.touch(exist_ok=False)
+    PROXY_LOCK_PATH.touch(exist_ok=False)
     try:
         with tempfile.TemporaryDirectory(dir=path.parent) as temp:
             yield Path(temp) / path.name
     finally:
-        lock.unlink(missing_ok=True)
+        PROXY_LOCK_PATH.unlink(missing_ok=True)
 
 
 def parse_args() -> argparse.Namespace:
-    set_help = "'proxy set' uses defaults only for variables missing from proxy_config.txt."
+    set_help = f"'proxy set' reads the comma-separated NO_PROXY value from {NO_PROXY_CONFIG_PATH.name}."
     parser = argparse.ArgumentParser(
         prog="proxy",
         description="Show or set global proxy environment variables.",
@@ -83,7 +68,7 @@ def parse_args() -> argparse.Namespace:
         "--port",
         type=parse_port,
         default=DEFAULT_PORT,
-        help=f"default proxy port when not set in proxy_config.txt (default: {DEFAULT_PORT})",
+        help=f"local HTTP proxy port (default: {DEFAULT_PORT})",
     )
     set_parser.set_defaults(command="set")
     sub.add_parser(
@@ -116,9 +101,9 @@ def main(
             for name in keys:
                 print(f"{name}={os.environ.get(name, '')}")
         elif args.command == "set":
-            config = read_config()
-            defaults = default_values(args.port)
-            values = {name: config.get(name.lower(), defaults[name.upper()]) for name in keys}
+            proxy = f"http://127.0.0.1:{args.port}"
+            no_proxy = read_no_proxy()
+            values = {name: no_proxy if name.upper() == "NO_PROXY" else proxy for name in keys}
             set_env(values)
             print("Set global environment variables:")
             for name, value in values.items():

@@ -8,4 +8,4 @@ mo*.rpm
 
 ghostty-custom
 
-bin/proxy_config.txt
+bin/no_proxy.txt
