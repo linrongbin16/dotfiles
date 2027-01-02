@@ -29,7 +29,3 @@ enabled-reasoning-efforts = ["low", "medium", "high", "xhigh", "ultra", "persist
 [features]
 daemon_auto_start = false
 hooks = true
-memories = false
-
-[history]
-persistence = "none"
