@@ -2,8 +2,11 @@ import argparse
 import os
 import sys
 import tempfile
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
+
+type ProxyEnv = dict[str, str]
 
 PROXY_KEYS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY")
 UNIX_KEYS = PROXY_KEYS + tuple(name.lower() for name in PROXY_KEYS)
@@ -12,7 +15,7 @@ DEFAULT_NO_PROXY = "localhost,127.0.0.1,::1,[::1]"
 CONFIG_PATH = Path(__file__).resolve().parent / "proxy_config.txt"
 
 
-def parse_port(value):
+def parse_port(value: str) -> int:
     try:
         port = int(value)
     except ValueError:
@@ -22,7 +25,7 @@ def parse_port(value):
     return port
 
 
-def default_values(port):
+def default_values(port: int) -> ProxyEnv:
     proxy = f"http://127.0.0.1:{port}"
     return {
         "HTTP_PROXY": proxy,
@@ -32,8 +35,8 @@ def default_values(port):
     }
 
 
-def read_config():
-    values = {}
+def read_config() -> ProxyEnv:
+    values: ProxyEnv = {}
     if not CONFIG_PATH.is_file():
         return values
     for line in CONFIG_PATH.read_text(encoding="utf-8-sig").splitlines():
@@ -46,24 +49,21 @@ def read_config():
 
 
 @contextmanager
-def staged_file(path):
-    # Serialize Unix writers across the read, update and atomic rename.
-    import fcntl
-
-    directory = os.open(path.parent, os.O_RDONLY)
+def staged_file(path: Path) -> Iterator[Path]:
+    lock = CONFIG_PATH.with_name(".proxy.lock")
+    lock.touch(exist_ok=False)
     try:
-        fcntl.flock(directory, fcntl.LOCK_EX)
         with tempfile.TemporaryDirectory(dir=path.parent) as temp:
             yield Path(temp) / path.name
     finally:
-        os.close(directory)
+        lock.unlink(missing_ok=True)
 
 
-def parse_args(scope):
+def parse_args() -> argparse.Namespace:
     set_help = "'proxy set' uses defaults only for variables missing from proxy_config.txt."
     parser = argparse.ArgumentParser(
         prog="proxy",
-        description=f"Show or set {scope} proxy environment variables.",
+        description="Show or set global proxy environment variables.",
         epilog=set_help,
     )
     sub = parser.add_subparsers(dest="command")
@@ -75,7 +75,7 @@ def parse_args(scope):
     set_parser = sub.add_parser(
         "set",
         aliases=["s"],
-        help=f"set {scope} proxy environment variables",
+        help="set global proxy environment variables",
         description=set_help,
     )
     set_parser.add_argument(
@@ -89,7 +89,7 @@ def parse_args(scope):
     sub.add_parser(
         "clear",
         aliases=["c"],
-        help=f"clear {scope} proxy environment variables",
+        help="clear global proxy environment variables",
     ).set_defaults(command="clear")
 
     args = parser.parse_args()
@@ -99,12 +99,16 @@ def parse_args(scope):
     return args
 
 
-def main(keys, read_env, set_env, scope="user"):
-    args = parse_args(scope)
+def main(
+    keys: Sequence[str],
+    read_env: Callable[[], ProxyEnv],
+    set_env: Callable[[ProxyEnv], None],
+) -> int:
+    args = parse_args()
     try:
         if args.command == "status":
             persistent = read_env()
-            print("Persistent environment variables:")
+            print("Global environment variables:")
             for name in keys:
                 print(f"{name}={persistent.get(name, '')}")
             print()
@@ -116,12 +120,12 @@ def main(keys, read_env, set_env, scope="user"):
             defaults = default_values(args.port)
             values = {name: config.get(name.lower(), defaults[name.upper()]) for name in keys}
             set_env(values)
-            print(f"Set {scope} environment variables:")
+            print("Set global environment variables:")
             for name, value in values.items():
                 print(f"{name}={value}")
         else:
             set_env({})
-            print(f"Cleared {scope} environment variables: {', '.join(keys)}")
+            print(f"Cleared global environment variables: {', '.join(keys)}")
     except (OSError, ValueError) as error:
         print(f"proxy: {error}", file=sys.stderr)
         return 1

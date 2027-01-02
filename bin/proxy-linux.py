@@ -3,15 +3,15 @@ import re
 import sys
 from pathlib import Path
 
-from proxy_common import UNIX_KEYS, main, staged_file
+from proxy_common import UNIX_KEYS, ProxyEnv, main, staged_file
 
 ENVIRONMENT = Path("/etc/environment").resolve()
 ASSIGNMENT = re.compile(r"\s*(?:export\s+)?(\w+)\s*=\s*(.*)")
 
 
-def read_environment():
-    values = {}
-    other_lines = []
+def read_environment() -> tuple[ProxyEnv, str]:
+    values: ProxyEnv = {}
+    other_lines: list[str] = []
     if ENVIRONMENT.exists():
         with ENVIRONMENT.open(encoding="utf-8", errors="surrogateescape", newline="") as file:
             for line in file:
@@ -26,11 +26,11 @@ def read_environment():
     return values, "".join(other_lines)
 
 
-def read_system_env():
+def read_system_env() -> ProxyEnv:
     return read_environment()[0]
 
 
-def set_system_env(values):
+def set_system_env(values: ProxyEnv) -> None:
     for name, value in values.items():
         if any(char in value for char in "#'\0\n\r"):
             raise ValueError(f"{name} contains a character unsupported in /etc/environment")
@@ -60,4 +60,4 @@ def set_system_env(values):
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(UNIX_KEYS, read_system_env, set_system_env, scope="system"))
+    raise SystemExit(main(UNIX_KEYS, read_system_env, set_system_env))
