@@ -19,6 +19,10 @@ notifications = false
 session_picker_view = "dense"
 mouse_scroll_speed = 3.0
 
+[tui.keymap.editor]
+move_line_start = ["home", "ctrl-q"]
+move_line_end = ["end", "ctrl-e"]
+
 [desktop]
 enabled-reasoning-efforts = ["low", "medium", "high", "xhigh", "ultra", "persistent", "max", "none", "minimal"]
 
