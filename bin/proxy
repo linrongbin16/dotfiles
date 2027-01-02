@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+
+bin_dir=$(cd "$(dirname "$0")" && pwd) || exit 1
+case "$(uname -s)" in
+  Linux)  exec python3 -B "$bin_dir/proxy-linux.py" "$@" ;;
+  Darwin) exec python3 -B "$bin_dir/proxy-mac.py" "$@" ;;
+  *)      echo "proxy: unsupported operating system" >&2; exit 1 ;;
+esac
