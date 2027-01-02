@@ -7,7 +7,7 @@ from pathlib import Path
 
 PROXY_KEYS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY")
 UNIX_KEYS = PROXY_KEYS + tuple(name.lower() for name in PROXY_KEYS)
-DEFAULT_PORT = 7892
+DEFAULT_PORT = 29873
 DEFAULT_NO_PROXY = "localhost,127.0.0.1,::1,[::1]"
 CONFIG_PATH = Path(__file__).resolve().parent / "proxy_config.txt"
 
